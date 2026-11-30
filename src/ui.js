@@ -1,7 +1,27 @@
 // 界面：顶栏数据、工具栏、建筑详情、目标、消息
-import { BUILDINGS, TOOL_GROUPS, HOUSE_LEVELS, STAGES, FENGSHUI_L3, TRADE, DEADLINE_YEARS } from './config.js';
+import { BUILDINGS, FENGSHUI, WX_OF, HOUSE_LEVELS, STAGES, FENGSHUI_L3, TRADE, DEADLINE_YEARS } from './config.js';
 import { flowLinks, CHAINS } from './flow.js';
 import { describeWx } from './fsview.js';
+
+// 没有模型的工具用线描图标
+const TOOL_SVG = {
+  select: "<svg class='i' viewBox='0 0 24 24'><circle cx='10.5' cy='10.5' r='6.2'/><path d='M15.2 15.2l5.8 5.8'/></svg>",
+  road: "<svg class='i' viewBox='0 0 24 24'><path d='M8.5 3L4 21M15.5 3L20 21M12 4v2.6M12 10.2v3M12 16.8V20'/></svg>",
+  clear: "<svg class='i' viewBox='0 0 24 24'><path d='M13.5 3.5l7 7-3 3-7-7z'/><path d='M12 8.6L3.2 17.4a2 2 0 0 0 0 2.8l.6.6a2 2 0 0 0 2.8 0l8.8-8.8'/></svg>",
+};
+// 营造栏：常用工具直接摆出，建筑按类收进分类徽章，点开后向上展开
+const CATS = [
+  { id: 'live', name: '居住', tools: ['house', 'well', 'garden'] },
+  { id: 'food', name: '农商', tools: ['farm', 'granary', 'market', 'tradepost'] },
+  { id: 'craft', name: '工坊', tools: ['mulberry', 'silk', 'kiln', 'warehouse'] },
+  { id: 'rite', name: '礼乐', tools: ['temple', 'teahouse'] },
+  { id: 'guard', name: '防灾', tools: ['firehouse', 'repair', 'levee'] },
+];
+const DIRECT = ['select', 'road', 'clear'];
+const PORTRAITS = [['house', 'house', 3], ['well', 'well', 0], ['garden', 'garden', 0], ['farm', 'farm', 0], ['granary', 'granary', 0], ['market', 'market', 0], ['tradepost', 'tradepost', 0],
+  ['mulberry', 'mulberry', 0], ['silk', 'silk', 0], ['kiln', 'kiln', 0], ['warehouse', 'warehouse', 0], ['temple', 'temple', 0], ['teahouse', 'teahouse', 0],
+  ['firehouse', 'firehouse', 0], ['repair', 'repair', 0], ['levee', 'levee', 0]];
+const PAINT = { oil: ['油', '油画'], ink: ['墨', '国画'], plain: ['实', '写实'] };
 
 const GOODS = [['food', '粮食', 20], ['pottery', '陶器', 10], ['silk', '丝绸', 10], ['cocoon', '蚕茧', 10]];
 
@@ -54,27 +74,100 @@ export class UI {
 
   buildToolbar() {
     const bar = $('#tools');
-    TOOL_GROUPS.forEach((group, gi) => {
-      if (gi) { const sep = document.createElement('span'); sep.className = 'tsep'; bar.appendChild(sep); }
-      for (const id of group) this.toolButton(bar, id);
-    });
+    this.thumbs = {};
+    // 建筑肖像：稍后用 3D 模型渲染出来，替换掉临时字形
+    setTimeout(() => {
+      try {
+        this.thumbs = this.game.renderer.thumbnails(PORTRAITS);
+        for (const [key, url] of Object.entries(this.thumbs)) {
+          document.querySelectorAll(`.portrait[data-p="${key}"]`).forEach(el => { el.innerHTML = `<img alt="" src="${url}">`; });
+        }
+      } catch (e) { console.warn('肖像渲染失败', e); }
+    }, 60);
+    for (const id of DIRECT) {
+      const d = BUILDINGS[id], slot = document.createElement('div');
+      slot.className = 'tslot';
+      slot.innerHTML = `<button class="tool direct" id="tool-${id}" data-tool="${id}" aria-label="${d.name}">${TOOL_SVG[id]}${/\d/.test(d.key) ? `<kbd>${d.key}</kbd>` : ''}</button><span class="tlabel">${d.name}</span>`;
+      this.bindTool(slot.firstChild, id);
+      bar.appendChild(slot);
+    }
+    const sep = document.createElement('span'); sep.className = 'tsep'; bar.appendChild(sep);
+    for (const c of CATS) {
+      const slot = document.createElement('div');
+      slot.className = 'tslot cat';
+      slot.dataset.cat = c.id;
+      slot.innerHTML = `<button class="catbtn" id="cat-${c.id}" aria-expanded="false" aria-label="${c.name}" data-tip="${c.name}|${c.tools.map(t => BUILDINGS[t].name).join(' · ')}"><i class="chev"></i><span class="portrait" data-p="${c.tools[0]}"><span class="glyph">${BUILDINGS[c.tools[0]].glyph}</span></span></button><span class="tlabel">${c.name}</span><div class="fly" hidden><h4>${c.name}<small>点选后在地图上放置，右键或 Esc 取消</small></h4><div class="cards"></div></div>`;
+      const fly = slot.querySelector('.fly .cards');
+      c.tools.forEach(id => {
+        const d = BUILDINGS[id], b = document.createElement('button');
+        b.className = 'tool';
+        b.id = `tool-${id}`;
+        b.dataset.tool = id;
+        b.innerHTML = `<span class="portrait" data-p="${id}"><span class="glyph">${d.glyph}</span></span><span class="tname">${d.name}</span><span class="tcost">${d.cost} 文</span>${d.key ? `<kbd>${d.key}</kbd>` : ''}`;
+        this.bindTool(b, id);
+        fly.appendChild(b);
+      });
+      slot.querySelector('.catbtn').addEventListener('click', () => this.openCat(slot.classList.contains('open') ? null : c.id));
+      bar.appendChild(slot);
+    }
+    // 点到画面或按 Esc 收起展开的托盘
+    $('#gl').addEventListener('pointerdown', () => this.openCat(null));
+    window.addEventListener('keydown', e => { if (e.key === 'Escape') this.openCat(null); });
+    this.bindTips();
   }
 
-  toolButton(bar, id) {
-    {
-      const d = BUILDINGS[id];
-      const b = document.createElement('button');
-      b.className = 'tool';
-      b.id = `tool-${id}`;
-      b.dataset.tool = id;
-      b.innerHTML = `<span class="glyph">${d.glyph}</span><span class="tname">${d.name}</span><span class="tcost">${d.cost ? d.cost + ' 文' : '&nbsp;'}</span>${d.key ? `<kbd>${d.key}</kbd>` : ''}`;
-      b.title = d.desc;
-      b.addEventListener('click', () => this.game.setTool(id));
-      b.addEventListener('mouseenter', () => this.showHint(id));
-      b.addEventListener('mouseleave', () => this.showHint(this.game.tool));
-      bar.appendChild(b);
-    }
+  bindTool(b, id) {
+    b.addEventListener('click', () => { this.game.setTool(id); this.openCat(null); });
+    b.addEventListener('mouseenter', () => this.showHint(id));
+    b.addEventListener('mouseleave', () => this.showHint(this.game.tool));
   }
+
+  openCat(id) {
+    document.querySelectorAll('#tools .cat').forEach(s => {
+      const on = s.dataset.cat === id;
+      s.classList.toggle('open', on);
+      s.querySelector('.fly').hidden = !on;
+      s.querySelector('.catbtn').setAttribute('aria-expanded', on);
+    });
+    this.hideTip();
+  }
+
+  // 教程要点某个建筑时，先把它所在的分类展开
+  revealTool(id) {
+    const c = CATS.find(c => c.tools.includes(id));
+    this.openCat(c ? c.id : null);
+  }
+
+  // 自绘悬停说明，代替浏览器自带的 title 小黄条
+  bindTips() {
+    const tip = $('#tip');
+    document.addEventListener('pointerover', e => {
+      const el = e.target.closest?.('[data-tip], .fly .tool');
+      if (!el || e.pointerType === 'touch') { if (!el) this.hideTip(); return; }
+      if (el.closest('.open') && el.classList.contains('catbtn')) return;
+      tip.classList.toggle('card2', !!el.dataset.tool);
+      if (el.dataset.tool) tip.innerHTML = this.toolCard(el.dataset.tool);
+      else { const [head, body] = el.dataset.tip.split('|'); tip.innerHTML = `<b>${head}</b>${body || ''}`; }
+      tip.hidden = false;
+      const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+      const x = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2));
+      const top = el.closest('.fly')?.getBoundingClientRect().top ?? r.top;
+      const y = r.top < innerHeight / 2 ? r.bottom + 10 : top - h - 12;
+      tip.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+    });
+    document.addEventListener('pointerdown', () => this.hideTip());
+  }
+  // 建造详情卡：造价、占地、用工、风水、五行
+  toolCard(id) {
+    const d = BUILDINGS[id], fs = FENGSHUI[id], wx = WX_OF[id];
+    const facts = [['造价', `${d.cost} 文`], ['占地', `${d.size}×${d.size}`]];
+    if (d.workers) facts.push(['用工', `${d.workers} 人`]);
+    if (d.radius) facts.push(['范围', `${d.radius} 格`]);
+    if (fs) facts.push(['风水', `<span class="${fs[0] > 0 ? 'good' : 'bad'}">${fs[0] > 0 ? '吉' : '凶'}，周边 ${fs[1]} 格</span>`]);
+    if (wx !== undefined) facts.push(['五行', '木火土金水'[wx]]);
+    return `<b>${d.name}</b><div class="facts">${facts.map(([k, v]) => `<span>${k}</span><div>${v}</div>`).join('')}</div><p>${d.desc}</p>`;
+  }
+  hideTip() { const t = $('#tip'); if (t) t.hidden = true; }
 
   bindTop() {
     document.querySelectorAll('[data-speed]').forEach(b => b.addEventListener('click', () => this.game.setSpeed(+b.dataset.speed)));
@@ -85,7 +178,7 @@ export class UI {
     $('#ov-flow').addEventListener('click', () => this.game.setFlow(!this.game.flowOn));
     $('#opt-trade').addEventListener('click', () => this.showSide($('#trade').hidden ? 'trade' : null));
     $('#opt-day').addEventListener('click', () => { const r = this.game.renderer; r.dayCycle = !r.dayCycle; if (!r.dayCycle) r.dayTime = 0.36; this.syncToggles(); });
-    $('#opt-paint').addEventListener('click', () => { const r = this.game.renderer; r.paint = !r.paint; this.syncToggles(); });
+    $('#opt-paint').addEventListener('click', () => { const r = this.game.renderer; r.style = { oil: 'ink', ink: 'plain', plain: 'oil' }[r.style]; this.toast(`画风：${{ oil: '油画', ink: '国画', plain: '写实' }[r.style]}`, 'info'); this.syncToggles(); });
     $('#opt-ink').addEventListener('click', () => { const r = this.game.renderer; r.ink = !r.ink; this.syncToggles(); });
     $('#opt-help').addEventListener('click', () => this.openHelp());
     $('#opt-save').addEventListener('click', () => this.game.save(false));
@@ -105,12 +198,21 @@ export class UI {
     $('#opt-trade').setAttribute('aria-pressed', !$('#trade').hidden);
     $('#opt-day').setAttribute('aria-pressed', r.dayCycle);
     $('#opt-ink').setAttribute('aria-pressed', r.ink);
-    $('#opt-paint').setAttribute('aria-pressed', r.paint);
+    $('#opt-paint').setAttribute('aria-pressed', r.style !== 'plain');
+    $('#paint-badge').textContent = PAINT[r.style][0];
+    $('#opt-paint').dataset.tip = `画风 · ${PAINT[r.style][1]}|点击在油画、国画、写实间切换`;
     document.querySelectorAll('[data-speed]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.speed === this.sim.speed));
   }
 
   setActiveTool(id) {
     document.querySelectorAll('.tool').forEach(b => b.classList.toggle('active', b.dataset.tool === id));
+    // 分类徽章换成当前所选建筑的肖像
+    for (const c of CATS) {
+      const slot = document.querySelector(`#tools .cat[data-cat="${c.id}"]`), on = c.tools.includes(id);
+      slot.classList.toggle('active', on);
+      const key = on ? id : c.tools[0], p = slot.querySelector('.catbtn .portrait');
+      if (p.dataset.p !== key) { p.dataset.p = key; p.innerHTML = this.thumbs?.[key] ? `<img alt="" src="${this.thumbs[key]}">` : `<span class="glyph">${BUILDINGS[key].glyph}</span>`; }
+    }
     this.showHint(id);
   }
 
@@ -125,7 +227,7 @@ export class UI {
     el.className = `toast ${kind}`;
     el.textContent = text;
     box.prepend(el);
-    while (box.children.length > 5) box.lastChild.remove();
+    while (box.children.length > 3) box.lastChild.remove();
     setTimeout(() => el.classList.add('out'), 4200);
     setTimeout(() => el.remove(), 4800);
   }
@@ -377,6 +479,7 @@ export class UI {
     if (!$('#ledger').hidden) this.renderLedger();
     if (!$('#trade').hidden) this.renderTrade();
     if (!$('#flow').hidden) this.renderFlow();
+    // 右侧面板打开时收起小地图，免得挡住
     // 教程面板放在目标面板下面
     if (!$('#tut').hidden && innerWidth > 760) { const gp = $('#goals'); $('#tut').style.top = `${gp.offsetTop + gp.offsetHeight + 8}px`; }
     this.game.tutorial?.tick();

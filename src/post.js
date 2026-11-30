@@ -54,14 +54,38 @@ export class Post {
     this.u = {
       tColor: { value: this.rt.texture }, tDepth: { value: this.rt.depthTexture }, tAO: { value: this.aoRT.texture },
       uRes: { value: new THREE.Vector2(4, 4) }, uProjInv: { value: camera.projectionMatrixInverse }, uViewInv: { value: camera.matrixWorld },
-      uInk: { value: 1 }, uPaint: { value: 1 }, uTime: { value: 0 }, uExposure: { value: 1 }, uNight: { value: 0 },
+      uInk: { value: 1 }, uPaint: { value: 1 }, uOil: { value: 0 }, uTime: { value: 0 }, uExposure: { value: 1 }, uNight: { value: 0 },
       uMapHalf: { value: mapHalf }, uPaper: { value: new THREE.Color(0.92, 0.88, 0.79) },
     };
     this.compMat = new THREE.ShaderMaterial({
       uniforms: this.u, depthTest: false, depthWrite: false, vertexShader: FULLSCREEN_VS,
       fragmentShader: /* glsl */`
         uniform sampler2D tColor, tDepth, tAO; uniform vec2 uRes; uniform mat4 uProjInv, uViewInv;
-        uniform float uInk, uPaint, uTime, uExposure, uNight, uMapHalf; uniform vec3 uPaper;
+        uniform float uInk, uPaint, uOil, uTime, uExposure, uNight, uMapHalf; uniform vec3 uPaper;
+        // 油画：Kuwahara 滤波把画面聚成一块块笔触（四象限取方差最小者的均值）
+        #define KR 4
+        vec3 kuwahara(vec2 uv, vec2 st) {
+          vec3 m0 = vec3(0.0), m1 = vec3(0.0), m2 = vec3(0.0), m3 = vec3(0.0);
+          vec3 s0 = vec3(0.0), s1 = vec3(0.0), s2 = vec3(0.0), s3 = vec3(0.0);
+          for (int j = -KR; j <= KR; j++) for (int i = -KR; i <= KR; i++) {
+            vec3 c = texture2D(tColor, uv + vec2(float(i), float(j)) * st).rgb;
+            c = c / (1.0 + c);
+            vec3 cc = c * c;
+            if (i <= 0 && j <= 0) { m0 += c; s0 += cc; }
+            if (i >= 0 && j <= 0) { m1 += c; s1 += cc; }
+            if (i <= 0 && j >= 0) { m2 += c; s2 += cc; }
+            if (i >= 0 && j >= 0) { m3 += c; s3 += cc; }
+          }
+          float n = float((KR + 1) * (KR + 1));
+          m0 /= n; m1 /= n; m2 /= n; m3 /= n;
+          float v0 = dot(s0 / n - m0 * m0, vec3(1.0)), v1 = dot(s1 / n - m1 * m1, vec3(1.0));
+          float v2 = dot(s2 / n - m2 * m2, vec3(1.0)), v3 = dot(s3 / n - m3 * m3, vec3(1.0));
+          vec3 m = m0; float v = v0;
+          if (v1 < v) { v = v1; m = m1; }
+          if (v2 < v) { v = v2; m = m2; }
+          if (v3 < v) { v = v3; m = m3; }
+          return m / max(vec3(1e-3), 1.0 - m);
+        }
         varying vec2 vUv;
         ${NOISE_GLSL}
         vec3 viewPos(vec2 uv){ float z = texture2D(tDepth, uv).r; vec4 p = uProjInv * vec4(uv * 2.0 - 1.0, z * 2.0 - 1.0, 1.0); return p.xyz / p.w; }
@@ -74,6 +98,9 @@ export class Post {
           vec2 wob = (vec2(tNoise(sc * 22.0 + 3.1), tNoise(sc * 22.0 + 7.7)) - 0.5) * px * 3.0 * uPaint;
           vec2 uv = vUv + wob;
           vec3 c = texture2D(tColor, uv).rgb;
+          // 油画笔触：笔触大小随噪声起伏，近处略大
+          vec2 st = px * (1.5 + 1.0 * tNoise(sc * 5.0));
+          if (uOil > 0.5) c = kuwahara(uv, st);
           float z = texture2D(tDepth, uv).r;
           bool sky = z >= 0.99999;
           vec3 V = viewPos(uv);
@@ -122,11 +149,37 @@ export class Post {
           c = mix(c, graded, uPaint);
 
           vec3 ink = vec3(0.12, 0.11, 0.1);
-          c = mix(c, ink, edge * 0.85);
+          c = mix(c, ink, edge * 0.85 * (1.0 - uOil * 0.65));
+          // 油画设色：饱和、暖光冷影、清漆泛黄；厚涂：沿明暗交界的浮雕高光
+          if (uOil > 0.5 && !sky) {
+            float Lo = dot(c, vec3(0.299, 0.587, 0.114));
+            vec3 oil = mix(vec3(Lo), c, 1.08);
+            oil *= mix(vec3(0.84, 0.88, 1.0), vec3(1.08, 1.0, 0.82), smoothstep(0.15, 0.8, Lo));
+            oil = mix(oil, oil * vec3(1.04, 0.97, 0.84), 0.35); // 清漆泛黄
+            oil = mix(oil, oil * oil * 1.35, 0.18);
+            float lx = dot(texture2D(tColor, uv + vec2(px.x * 2.0, 0.0)).rgb - texture2D(tColor, uv - vec2(px.x * 2.0, 0.0)).rgb, vec3(0.33));
+            float ly = dot(texture2D(tColor, uv + vec2(0.0, px.y * 2.0)).rgb - texture2D(tColor, uv - vec2(0.0, px.y * 2.0)).rgb, vec3(0.33));
+            float relief = clamp((lx * -0.7 + ly * 0.7) * 2.2, -0.3, 0.3);
+            oil += relief * 0.45;
+            // 笔刷纹理：短促的方向性笔痕
+            float ang = tNoise(sc * 6.0) * 6.2832;
+            vec2 dir = vec2(cos(ang), sin(ang));
+            float bristle = tNoise(vec2(dot(sc, dir) * 900.0, dot(sc, vec2(-dir.y, dir.x)) * 60.0));
+            oil *= 0.86 + 0.24 * bristle;
+            c = oil;
+          }
 
           // 长卷构图：地图外渐入水墨，再淡入留白
           vec3 paper = mix(uPaper, vec3(0.13, 0.15, 0.21), uNight * 0.85);
-          if (!sky) {
+          if (!sky && uOil > 0.5) {
+            // 油画：地图外渐隐为暗赭色的画布底色，远处带大气透视
+            float dOut = max(max(abs(W.x), abs(W.z)) - uMapHalf, 0.0) + (tFbm(W.xz * 0.15) - 0.5) * 4.0;
+            vec3 umber = mix(vec3(0.33, 0.27, 0.19), vec3(0.08, 0.08, 0.12), uNight);
+            c = mix(c, mix(c, umber, 0.55), smoothstep(1.0, 10.0, dOut));
+            c = mix(c, umber * 0.85, smoothstep(9.0, 18.0, dOut));
+            c = mix(c, c * 0.75 + vec3(0.12, 0.13, 0.15) * 0.4, smoothstep(50.0, 130.0, dist) * 0.6);
+          }
+          if (!sky && uPaint > 0.5) {
             float dOut = max(max(abs(W.x), abs(W.z)) - uMapHalf, 0.0);
             dOut += (tFbm(W.xz * 0.15) - 0.5) * 5.0;
             float washK = smoothstep(0.5, 6.0, dOut) * uPaint;
@@ -137,6 +190,14 @@ export class Post {
             c = mix(c, paper, smoothstep(55.0, 140.0, dist) * 0.7 * uPaint);
           }
 
+          // 画布：亚麻布纹（油画）
+          if (uOil > 0.5) {
+            vec2 wv = vUv * uRes / 2.2;
+            float weave = (0.5 + 0.5 * sin(wv.x * 3.1416)) * (0.5 + 0.5 * sin(wv.y * 3.1416));
+            c *= 0.965 + 0.06 * weave + (tHash(floor(wv)) - 0.5) * 0.03;
+            vec2 q2 = vUv - 0.5;
+            c *= 1.0 - dot(q2, q2) * 0.45;
+          }
           // 宣纸纹理与卷轴暗角
           float fiber = tFbm(sc * vec2(420.0, 90.0)) * 0.6 + tFbm(sc * vec2(80.0, 300.0)) * 0.4;
           c *= mix(1.0, 0.95 + 0.07 * fiber, uPaint);

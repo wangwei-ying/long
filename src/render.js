@@ -48,7 +48,7 @@ export class Renderer {
     this.dayTime = 0.31;
     this.dayCycle = true;
     this.ink = true;
-    this.paint = true;
+    this.style = 'oil';   // 'oil' 油画 · 'ink' 国画 · 'plain' 写实
     this.shadowExt = 0;
 
     this.buildTiles();
@@ -419,6 +419,41 @@ ${NOISE_GLSL}`)
   buildTrees() { this.forest = new Forest(this.scene, this.world); }
   updateTrees() { this.forest.update(); }
 
+  get paint() { return this.style === 'ink'; }
+  set paint(v) { this.style = v ? 'ink' : 'plain'; }
+
+  // 建筑肖像：用同一套模型渲染成工具栏图标（独立的小渲染器，带色调映射）
+  thumbnails(list) {
+    const size = 112;
+    const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+    r.setSize(size, size);
+    r.setPixelRatio(1);
+    r.toneMapping = THREE.ACESFilmicToneMapping;
+    r.toneMappingExposure = 1.15;
+    const scene = new THREE.Scene();
+    scene.add(new THREE.HemisphereLight(0xd8e4f0, 0x6a5232, 1.3));
+    const sun = new THREE.DirectionalLight(0xfff0d8, 2.6); sun.position.set(3, 5, 4); scene.add(sun);
+    const cam = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
+    const out = {};
+    for (const [key, type, level] of list) {
+      const g = makeBuilding(type, level, { farm: 3, granary: 2, market: 2, temple: 2, mulberry: 2, silk: 2, kiln: 2, warehouse: 2, teahouse: 2, tradepost: 2 }[type] || 1);
+      g.traverse(o => { if (o.userData?.piles) for (const l of Object.values(o.userData.piles)) l.forEach(m => { m.visible = true; }); });
+      for (const l of Object.values(g.userData.piles || {})) l.slice(0, 3).forEach(m => { m.visible = true; });
+      scene.add(g);
+      const box = new THREE.Box3().setFromObject(g), c = box.getCenter(new THREE.Vector3()), rad = box.getSize(new THREE.Vector3()).length() / 2;
+      const d = rad / Math.sin((30 * Math.PI) / 360) * 0.78;
+      cam.position.set(c.x + d * 0.62, c.y + d * 0.55, c.z + d * 0.56);
+      cam.lookAt(c);
+      r.setClearColor(0x000000, 0);
+      r.render(scene, cam);
+      out[key] = r.domElement.toDataURL('image/png');
+      scene.remove(g);
+    }
+    r.dispose();
+    r.forceContextLoss?.();
+    return out;
+  }
+
   // ---------- 建筑 ----------
   houseFacing(b) {
     return { S: 0, E: Math.PI / 2, W: -Math.PI / 2, N: Math.PI }[this.world.houseFacing(b)];
@@ -619,6 +654,7 @@ ${NOISE_GLSL}`)
     this.pu.uTime.value = this.time;
     this.pu.uInk.value = this.ink ? 1 : 0;
     this.pu.uPaint.value = this.paint ? 1 : 0;
+    this.pu.uOil.value = this.style === 'oil' ? 1 : 0;
     this.su.uPaint.value = this.paint ? 1 : 0;
     this.wu.uPaint.value = this.paint ? 1 : 0;
     this.updateLighting(rig.target, rig.dist);

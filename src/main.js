@@ -9,6 +9,7 @@ import { Bot } from './bot.js';
 import { flowLinks } from './flow.js';
 import { fengshuiPreview } from './fsview.js';
 import { Tutorial } from './tutorial.js';
+import { Minimap } from './minimap.js';
 import { BUILDINGS, TOOL_ORDER, N, START_MONEY } from './config.js';
 
 const SAVE_KEY = 'jiangshan-save-v2';
@@ -28,6 +29,7 @@ class Game {
     this.pointers = new Map();
     this.ui = new UI(this);
     this.tutorial = new Tutorial(this);
+    this.minimap = new Minimap(this, document.getElementById('mm'));
     this.initialTrees = Array.from(this.world.tree).join('');
     const saved = this.readSave();
     if (saved) {
@@ -348,6 +350,7 @@ class Game {
     if (this.uiTimer <= 0) {
       this.uiTimer = 0.25;
       this.ui.update();
+      if ((this.mmTick = (this.mmTick || 0) + 1) % 2 === 0) this.minimap.draw();
       if (this.flowOn && (this.flowTimer = (this.flowTimer || 0) + 1) % 4 === 0) this.refreshFlow();
       if (this.bot && this.sim.speed > 0 && (this.botTimer = (this.botTimer || 0) + 1) % 8 === 0) this.bot.step();
       if (this.hover && this.tool !== 'select') this.refreshPreview();
