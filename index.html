@@ -186,6 +186,16 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
 #info .needs.ok { background: rgba(58, 113, 85, .08); box-shadow: inset 2px 0 0 var(--jade); color: var(--jade); }
 #info .needs span { color: var(--ink); font-weight: 600; }
 #info .needs ul { margin: 4px 0 0; padding-left: 1.1em; color: var(--muted); }
+/* 详情里的工人、升级控制 */
+#info .ctl { display: flex; align-items: center; gap: 6px; padding: 5px 0; border-top: 1px dotted var(--line); font-size: 13px; }
+#info .ctl > span { color: var(--muted); width: 3em; }
+#info .ctl b { min-width: 3.4em; text-align: center; font-variant-numeric: tabular-nums; }
+#info .ctl b.bad { color: var(--warn); }
+#info .ctl small { margin-left: auto; color: var(--muted); font-size: 12px; }
+#info .ctl .mini { padding: 2px 10px; font-size: 14px; line-height: 1.1; }
+#info .ctl .mini.up { margin-left: auto; font-size: 12px; background: var(--indigo); color: var(--gold-hi); }
+#info .ctl .mini.up:hover { background: #33476a; }
+.ctl-note { margin: 2px 0 4px; font-size: 11.5px; color: var(--muted); line-height: 1.5; }
 .side p, .side .note { margin: 6px 0; font-size: 12px; color: var(--muted); }
 
 /* 底部营造托盘：徽章串在一根金线上，分类徽章点开向上展开一排圆形建筑肖像 */
@@ -467,6 +477,7 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
     <button class="close" id="info-close" aria-label="关闭">×</button>
     <h2 id="info-title"></h2>
     <p id="info-sub"></p>
+    <div id="info-ctl"></div>
     <div id="info-body"></div>
   </aside>
 
@@ -587,6 +598,8 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
         <div class="chain" style="margin-top:6px"><b>桑园</b>蚕茧 →<b>丝坊</b>丝绸 →<b>货栈</b>←<b>陶窑</b>（河边四格内）</div>
         <div class="chain" style="margin-top:6px"><b>渔坊</b>（紧挨河岸）·<b>牧场</b> 鱼、肉 →<b>粮仓</b>→<b>集市</b></div>
         <div class="chain" style="margin-top:6px"><b>茶园</b>（山脚四格内）茶叶 →<b>货栈</b>←<b>漆坊</b>← 生漆 ←<b>漆林</b></div>
+        <div class="chain" style="margin-top:6px"><b>伐木场</b>（林边）木料 →<b>货栈</b>→ 运工 →<b>漆坊</b>（木胎）；木料也用来升级建筑</div>
+        <p><b>工人与升级</b>：点一座有工人的建筑，详情里可以用 − ＋ 设定招几个人（减到 0 就停工，省下工钱和劳力给别处）。花铜钱和木料可升到 3 级：工人上限 ×1.5、×2，粮仓货栈容量同比例扩大，在岗越多产出越快。升过级的建筑角上插旗。</p>
         <p>每座作坊要有工人：茅屋瓦舍出工多，府邸大宅出工少；人不够时先保粮食。右侧「账簿」看收支与产销，「流向」（G）看货物去向，红色闪烁处就是卡住的环节。</p>
       </section>
       <section id="h-risk" class="hsec" hidden>

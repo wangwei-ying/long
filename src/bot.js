@@ -4,6 +4,7 @@ import { fengshuiPreview } from './fsview.js';
 
 // 装饰：按预览算出的风水增益挑种类和位置
 const DECOS = ['bamboo', 'pond', 'rockery', 'lions', 'archway'];
+const GOOD = { pottery: '陶器', silk: '丝绸' };
 const FS_NEED = [0, 0, FENGSHUI_L3, FENGSHUI_L4, FENGSHUI_L5, FENGSHUI_L6, FENGSHUI_L7, 99];
 
 const line = (i0, j0, i1, j1) => {
@@ -115,6 +116,7 @@ export class Bot {
     this.religionAndFun();
     this.fengshui();
     this.industry();
+    this.manageLabor();
     this.provisions();
     this.luxury();
     this.culture();
@@ -282,6 +284,21 @@ export class Bot {
     const s = this.s, w = BUILDINGS[kind].workers || 0;
     return s.lastTax > 30 && s.money > 1500 && s.workforce - s.demand >= Math.ceil(w * 0.6);
   }
+  // 劳力紧张时，把库存过剩的作坊停掉一半（玩家同样可以在详情里调工人），库存降下来再复工
+  manageLabor() {
+    const s = this.s;
+    if (s.stage < 3) return;
+    const short = s.demand > s.workforce;
+    for (const [types, good, hi, lo] of [[['kiln'], 'pottery', 150, 60], [['silk', 'mulberry'], 'silk', 120, 40]]) {
+      const stock = s.storageStock(good);
+      for (const t of types) {
+        const list = this.B(t).sort((a, b) => a.id - b.id);
+        if (short && stock > hi) list.slice(Math.ceil(list.length / 2)).forEach(b => { if (b.want !== 0) { s.setWorkers(b, 0); this.log(`${BUILDINGS[t].name}（${b.i},${b.j}）停工：${GOOD[good]}积压，劳力让给别处`); } });
+        else if (stock < lo || !short) list.forEach(b => { if (b.want === 0) s.setWorkers(b, s.maxWorkers(b)); });
+      }
+    }
+  }
+
   street(name) { return this.builtStreets.has(name) || this.ensureStreet(STREETS.find(t => t.name === name)); }
   pops(minLevel) { return this.houses.filter(h => h.level >= minLevel).reduce((a, h) => a + h.pop, 0); }
 
@@ -310,6 +327,10 @@ export class Bot {
     const teaT = rich * 0.03 * 1.3 + 4, lacT = rich * 0.012 * 1.3 + 3;
     const tg = this.B('teagarden').length, gr = this.B('grove').length, lq = this.B('lacquer').length;
     if (tg < Math.min(5, Math.ceil(teaT / 14)) && tg <= lq && ok('teagarden') && this.build('teagarden', 28, 8, 12, `茶叶目标 ${Math.round(teaT)}/月`)) return;
+    // 漆坊要木料做木胎：先在林边建伐木场
+    if (!this.B('lumber').length && ok('lumber')) {
+      for (const [ai, aj] of [[17, 11], [12, 35], [24, 34]]) if (this.build('lumber', ai, aj, 10, '漆坊要木料')) return;
+    }
     if (gr < lq + 1 && ok('grove') && this.build('grove', 18, 12, 10, '给漆坊供生漆')) return;
     if (lq < Math.min(4, Math.ceil(lacT / 7)) && gr > lq && ok('lacquer') && this.build('lacquer', 22, 12, 10, `漆器目标 ${Math.round(lacT)}/月`)) return;
     const whs = this.B('warehouse');
@@ -352,7 +373,7 @@ export class Bot {
     let best = null;
     const tried = new Set();
     for (const h of targets.slice(0, 4)) {
-      for (const kind of [...DECOS, 'pagoda']) {
+      for (const kind of this.B('pagoda').length < 3 ? [...DECOS, 'pagoda'] : DECOS) {
         if (!this.can(BUILDINGS[kind].cost, 500)) continue;
         const R = kind === 'pagoda' ? 5 : 3;
         for (let y = h.j - R; y <= h.j + R; y++) for (let x = h.i - R; x <= h.i + R; x++) {

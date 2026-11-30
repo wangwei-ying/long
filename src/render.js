@@ -730,12 +730,13 @@ ${BRUSH_GLSL}`)
     const c = (v, per) => Math.ceil(Math.max(0, v - 0.01) / per);
     switch (b.type) {
       case 'granary': return { food: c(b.food, 100), fish: c(b.fish, 15), meat: c(b.meat, 20) };
-      case 'warehouse': return { pottery: c(b.goods.pottery, 25), silk: c(b.goods.silk, 25), tea: c(b.goods.tea, 15), lacquer: c(b.goods.lacquer, 10) };
+      case 'warehouse': return { pottery: c(b.goods.pottery, 25), silk: c(b.goods.silk, 25), tea: c(b.goods.tea, 15), lacquer: c(b.goods.lacquer, 10), wood: c(b.goods.wood || 0, 20) };
+      case 'lumber': return { wood: b.growth >= 1 ? 99 : Math.floor(b.growth * 6) };
       case 'fishery': return { fish: b.growth >= 1 ? 99 : Math.floor(b.growth * 6) };
       case 'pasture': return { meat: b.growth >= 1 ? 99 : Math.floor(b.growth * 4) };
       case 'teagarden': return { tea: b.growth >= 1 ? 99 : Math.floor(b.growth * 4) };
       case 'grove': return { sap: b.growth >= 1 ? 99 : Math.floor(b.growth * 4) };
-      case 'lacquer': return { sap: c(b.sap, 30), lacquer: c(b.out, 7) };
+      case 'lacquer': return { sap: c(b.sap, 30), lacquer: c(b.out, 7), wood: c(b.wood, 8) };
       case 'market': return { food: c(b.stock.food, 50), pottery: c(b.stock.pottery, 15), silk: c(b.stock.silk, 15) };
       case 'kiln': return { pottery: c(b.out, 10) };
       case 'silk': return { cocoon: c(b.cocoon, 30), silk: c(b.out, 7) };
@@ -772,8 +773,30 @@ ${BRUSH_GLSL}`)
     return t;
   }
 
+  // 升级标记：2 级一面旗，3 级两面旗，插在建筑一角
+  levelFlags(m) {
+    const b = m.b, ud = m.group.userData, lv = b.lvl || 1;
+    if (ud.lvlShown === lv) return;
+    ud.lvlShown = lv;
+    if (ud.flags) { m.group.remove(ud.flags); ud.flags = null; }
+    if (lv < 2) return;
+    this.flagMats ||= [new THREE.MeshStandardMaterial({ color: 0x8a6a40, roughness: 0.9 }), new THREE.MeshStandardMaterial({ color: 0xb8352a, roughness: 0.7, side: THREE.DoubleSide }), new THREE.MeshStandardMaterial({ color: 0xd8a83a, roughness: 0.7, side: THREE.DoubleSide })];
+    this.flagGeo ||= (() => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0, -0.12, 0, 0.2, -0.06, 0], 3)); g.computeVertexNormals(); return g; })();
+    const f = new THREE.Group(), e = b.size / 2 - 0.12;
+    for (let k = 0; k < lv - 1; k++) {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.012, 0.85, 6), this.flagMats[0]);
+      pole.position.set(e - k * 0.18, 0.425, e); pole.castShadow = true;
+      const fl = new THREE.Mesh(this.flagGeo, this.flagMats[k ? 2 : 1]);
+      fl.position.set(e - k * 0.18, 0.84, e); fl.scale.setScalar(1.3);
+      f.add(pole, fl);
+    }
+    m.group.add(f);
+    ud.flags = f;
+  }
+
   syncBuilding(m) {
     const b = m.b, ud = m.group.userData;
+    if (b.lvl) this.levelFlags(m);
     if (ud.piles) {
       const counts = this.pileCounts(b);
       for (const key in ud.piles) { const n = counts[key] || 0; ud.piles[key].forEach((p, i) => { p.visible = i < n; }); }

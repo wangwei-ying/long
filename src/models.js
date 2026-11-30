@@ -176,6 +176,11 @@ const ITEM = {
     add(b, cylGeo(0.028, 0.028, 0.004, 12), M.lacquerBlack, 0, 0.058, 0);
     b.position.set(x, y, z); g.add(b); return b;
   },
+  wood: (g, x, y, z, k = 0) => {
+    const b = new THREE.Group();
+    for (const [dx, dy] of [[-0.03, 0], [0.03, 0], [0, 0.05]]) { const l = add(b, cylGeo(0.026, 0.026, 0.16, 10), M.wood, dx, dy + 0.026, 0); l.rotation.z = Math.PI / 2; l.position.x = dx - 0.08 + 0.08; }
+    b.position.set(x, y, z); b.rotation.y = (k % 2) * 0.15; g.add(b); return b;
+  },
   lacquer: (g, x, y, z, k = 0) => { const m = box(g, 0.1, 0.045, 0.075, k % 3 === 1 ? M.lacquerBlack : M.lacquerRed, x, y, z); m.rotation.y = (k % 2) * 0.2; return m; },
   sheaf: (g, x, y, z) => { const m = add(g, cylGeo(0.035, 0.05, 0.16, 16), M.straw, x, y, z); m.rotation.z = 0.08; return m; },
   grain: (g, x, y, z) => {
@@ -623,6 +628,7 @@ function makeWarehouse() {
   lay(g, 'tea', 'tea', 6, -0.75, 0.06, -0.05, 1, 0, 0.1);
   box(g, 0.3, 0.04, 0.2, M.wood, 0.5, 0.06, 0.66);
   lay(g, 'lacquer', 'lacquer', 6, 0.42, 0.1, 0.61, 2, 0.12, 0.09, 4, 0.046);
+  lay(g, 'wood', 'wood', 6, 0.72, 0.06, -0.15, 1, 0, 0.12, 3, 0.1);
   spot(g, -0.15, 0.45, 0.4, 'carry'); spot(g, 0.2, 0.55, -0.6, 'carry'); spot(g, 0.0, 0.15, Math.PI, 'work'); spot(g, -0.7, 0.42, 1.2, 'work');
   return finish(g);
 }
@@ -883,6 +889,7 @@ function makeLacquer() {
   box(g, 0.36, 0.05, 0.2, M.wood, 0.45, 0.03, 0.4);
   lay(g, 'lacquer', 'lacquer', 6, 0.33, 0.08, 0.36, 3, 0.12, 0.09, 3, 0.046);
   lay(g, 'sap', 'sap', 4, 0.3, 0.03, 0.7, 4, 0.09, 0);
+  lay(g, 'wood', 'wood', 4, -0.75, 0.03, 0.62, 2, 0.2, 0, 2, 0.1);
   spot(g, -0.5, 0.0, Math.PI, 'work'); spot(g, -0.2, 0.05, Math.PI, 'work'); spot(g, 0.2, 0.15, 0.4, 'work'); spot(g, 0.55, 0.65, -0.6, 'carry'); spot(g, -0.75, 0.55, 1.0, 'work');
   return finish(g);
 }
@@ -949,6 +956,31 @@ function makeOpera() {
     for (const dx of [-0.2, 0.2]) box(g, 0.02, 0.1, 0.05, M.wood, x + dx, 0, 0.35 + r * 0.18);
   }
   spot(g, -0.15, -0.3, 0, 'serve'); spot(g, 0.2, -0.25, 0.3, 'bow'); spot(g, -0.4, 0.5, Math.PI, 'work'); spot(g, 0.4, 0.68, Math.PI, 'work');
+  return finish(g);
+}
+
+// ---------- 伐木场：锯木架、原木堆、工棚、树桩 ----------
+function makeLumber() {
+  const g = new THREE.Group();
+  box(g, 1.8, 0.015, 1.8, M.dirt, 0, 0, 0);
+  // 工棚
+  for (const [x, z] of [[-0.8, -0.8], [-0.2, -0.8], [-0.8, -0.35], [-0.2, -0.35]]) box(g, 0.03, 0.3, 0.03, M.wood, x, 0, z);
+  roof(g, 0.66, 0.5, 0.16, M.thatch, null, -0.5, 0.3, -0.575, { over: 0.07, thick: 0.05, lift: 0, p: 1.1, ridge: false });
+  box(g, 0.5, 0.04, 0.2, M.wood, -0.5, 0.12, -0.6);
+  // 锯木架 + 横放的原木 + 大锯
+  for (const x of [0.05, 0.45]) { const a1 = box(g, 0.03, 0.28, 0.03, M.wood, x, 0, -0.45); a1.rotation.z = 0.35; const a2 = box(g, 0.03, 0.28, 0.03, M.wood, x, 0, -0.45); a2.rotation.z = -0.35; }
+  const log = add(g, cylGeo(0.06, 0.06, 0.7, 14), M.wood, 0.25, 0.24, -0.45); log.rotation.z = Math.PI / 2; log.position.x = 0.25 + 0.35 - 0.35;
+  box(g, 0.012, 0.22, 0.004, M.bronze, 0.25, 0.14, -0.39);
+  // 原木堆（金字塔形）
+  for (let r = 0; r < 3; r++) for (let k = 0; k < 4 - r; k++) {
+    const l = add(g, cylGeo(0.055, 0.055, 0.7, 12), M.wood, 0, 0.055 + r * 0.095, 0); l.rotation.x = Math.PI / 2;
+    l.position.set(-0.55 + k * 0.115 + r * 0.057, 0.055 + r * 0.095, 0.3);
+  }
+  // 树桩、斧头
+  for (const [x, z] of [[0.6, 0.5], [0.3, 0.75], [0.75, 0.15]]) { cyl(g, 0.06, 0.07, 0.07, 12, M.wood, x, 0, z); cyl(g, 0.055, 0.055, 0.004, 12, M.straw, x, 0.07, z); }
+  const ax = box(g, 0.01, 0.12, 0.01, M.wood, 0.6, 0.1, 0.5); ax.rotation.z = 0.5;
+  lay(g, 'wood', 'wood', 6, 0.15, 0.015, 0.1, 3, 0.2, 0.18);
+  spot(g, 0.25, -0.25, Math.PI, 'work'); spot(g, 0.55, 0.35, 0.8, 'hoe'); spot(g, -0.3, 0.55, 0.2, 'carry'); spot(g, 0.0, 0.7, -0.5, 'carry');
   return finish(g);
 }
 
@@ -1105,6 +1137,7 @@ export function makeBuilding(type, level = 0, size = 1) {
   switch (type) {
     case 'house': return [makeLot, makeHut, makeTileHouse, makeCourtyard, makeMansion, makeGrandHouse, makeGardenEstate, makeClanHouse][level]();
     case 'fishery': return makeFishery();
+    case 'lumber': return makeLumber();
     case 'pasture': return makePasture();
     case 'teagarden': return makeTeagarden();
     case 'grove': return makeGrove();
@@ -1138,7 +1171,7 @@ export function makeBuilding(type, level = 0, size = 1) {
 }
 
 // ---------- 步行者 ----------
-const WALKER_COLORS = { scholar: 0x2f4a6a, actor: 0xb8402e, immigrant: 0x7d6b52, cart: 0x58687a, porter: 0x8d7a55, peddler: 0x3e5f8a, priest: 0xb8652a, teller: 0x5a3f6e, hoe: 0x5f6444, pick: 0x6b7448, weave: 0x5a6a80, stoke: 0x4a4038, dig: 0x6a5a44, carry: 0x7a6a4e, work: 0x55606e, serve: 0x8a5038, bow: 0x9a5a2a, fireman: 0x8a2e22, watchman: 0x3a3a4a, mason: 0x6a5a40, caravan: 0x6a4a6a };
+const WALKER_COLORS = { hauler: 0x6a5838, scholar: 0x2f4a6a, actor: 0xb8402e, immigrant: 0x7d6b52, cart: 0x58687a, porter: 0x8d7a55, peddler: 0x3e5f8a, priest: 0xb8652a, teller: 0x5a3f6e, hoe: 0x5f6444, pick: 0x6b7448, weave: 0x5a6a80, stoke: 0x4a4038, dig: 0x6a5a44, carry: 0x7a6a4e, work: 0x55606e, serve: 0x8a5038, bow: 0x9a5a2a, fireman: 0x8a2e22, watchman: 0x3a3a4a, mason: 0x6a5a40, caravan: 0x6a4a6a };
 const walkerMats = {};
 function latheGeo(key, pts, seg = 12) {
   return cached(key, () => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg));
@@ -1183,7 +1216,7 @@ export function makeWalker(kind) {
     donkey.position.set(0.12, 0, 0.1);
     inner.add(donkey);
   }
-  if (kind === 'cart') {
+  if (kind === 'cart' || kind === 'hauler') {
     box(inner, 0.16, 0.05, 0.13, M.wood, 0, 0.05, 0.15);
     const cargo = {};
     const grp = k => { const c = new THREE.Group(); c.visible = false; inner.add(c); cargo[k] = c; return c; };
@@ -1196,6 +1229,7 @@ export function makeWalker(kind) {
     c = grp('tea'); for (const x of [-0.04, 0.04]) { const m = add(c, sphGeo(0.04), M.teaLeaf, x, 0.11, 0.15); m.scale.set(0.9, 0.6, 1.1); }
     c = grp('sap'); for (const x of [-0.04, 0.04]) { cyl(c, 0.03, 0.026, 0.06, 12, M.wood, x, 0.075, 0.15); cyl(c, 0.026, 0.026, 0.004, 12, M.lacquerBlack, x, 0.133, 0.15); }
     c = grp('lacquer'); [M.lacquerRed, M.lacquerBlack, M.lacquerRed].forEach((m, k) => box(c, 0.11, 0.035, 0.08, m, 0, 0.1 + k * 0.036, 0.15));
+    c = grp('wood'); for (const [x, y] of [[-0.03, 0.1], [0.03, 0.1], [0, 0.145]]) { const l = add(c, cylGeo(0.022, 0.022, 0.2, 10), M.wood, x, y, 0.15); l.rotation.x = Math.PI / 2; }
     g.userData.cargo = cargo;
     const wg = cached('wheel', () => { const c = new THREE.TorusGeometry(0.04, 0.008, 10, 28); c.rotateY(Math.PI / 2); return c; });
     for (const x of [-0.09, 0.09]) add(inner, wg, M.wood, x, 0.045, 0.15);

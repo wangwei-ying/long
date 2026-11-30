@@ -63,7 +63,7 @@ const findSpot = (w, kind, pred = () => true) => {
   const ws = findSpot(w, 'warehouse', (i, j) => w.roadsNear({ i, j, size: 2 }).some(k => w.reach[k]));
   s.apply('warehouse', [ws]);
   const shop = B(w, 'lacquer')[0];
-  shop.sap = 40;
+  shop.sap = 40; shop.wood = 12;
   for (let k = 0; k < 30; k++) { staffUp(); run(s, 0.1); }
   check(shop.staff > 0, `漆坊有人干活（${shop.staff}/${shop.need}）`);
   const made = s.stockOf('lacquer');
@@ -155,6 +155,71 @@ const findSpot = (w, kind, pred = () => true) => {
   run(s3, 2);
   for (const b of w3.buildings.values()) for (const v of [b.fish, b.tea, b.stock?.tea, b.goods?.lacquer]) if (v !== undefined && !Number.isFinite(v)) nan = true;
   check(!nan && Number.isFinite(s3.money) && s3.trade.tea, '旧存档读入后新货物补成 0，继续运行两个月无异常');
+}
+
+// 8. 伐木场：要靠树林；木料在货栈里最多占三成
+{
+  const { w, s } = fresh();
+  const bare = findSpot(w, 'farm', (i, j) => w.treesAround(i, j, 2, 3) === 0);
+  const r = bare ? w.canPlace('lumber', bare[0], bare[1]) : { ok: true };
+  check(!r.ok && /树林/.test(r.reason), `没有树的地方不能建伐木场（${r.reason}）`);
+  check(!!findSpot(w, 'lumber'), '林边能找到建伐木场的地方');
+  run(s, 1);
+  const ws = findSpot(w, 'warehouse', (i, j) => w.roadsNear({ i, j, size: 2 }).some(k => w.reach[k]));
+  s.apply('warehouse', [ws]);
+  const wh = B(w, 'warehouse')[0];
+  run(s, 0.2);
+  const roomWood = s.room(wh, 'wood'), roomPot = s.room(wh, 'pottery');
+  check(roomWood === Math.round(s.capacity(wh) * 0.3) && roomPot === s.capacity(wh), `空货栈：木料最多放 ${roomWood}，陶器可放 ${roomPot}`);
+}
+
+// 9. 工人：减到 0 停工；升级提高上限与容量，消耗铜钱与木料；多招人产出更快
+{
+  const { w, s } = fresh();
+  run(s, 1);
+  const staffUp = () => { for (const h of B(w, 'house')) { h.level = Math.max(h.level, 2); h.pop = 12; h.food = 50; } };
+  const g = B(w, 'granary')[0];
+  const cap0 = s.capacity(g), max0 = s.maxWorkers(g);
+  s.setWorkers(g, 0); staffUp(); run(s, 0.1);
+  check(g.staff === 0 && g.paused && /停工/.test(g.status), `粮仓工人减到 0 后停工（${g.status}）`);
+  s.setWorkers(g, 99); staffUp(); run(s, 0.1);
+  check(g.want == null && g.staff > 0, '再加回去恢复满员');
+  const ws = findSpot(w, 'warehouse', (i, j) => w.roadsNear({ i, j, size: 2 }).some(k => w.reach[k]));
+  s.apply('warehouse', [ws]);
+  const wh = B(w, 'warehouse')[0];
+  const cost = s.upgradeCost(g);
+  const noWood = s.upgrade(g);
+  check(!!noWood && /木料/.test(noWood) && g.lvl === 1, `没有木料时不能升级（${noWood}）`);
+  wh.goods.wood = 100;
+  const m0 = s.money;
+  const why = s.upgrade(g);
+  check(!why && g.lvl === 2 && s.maxWorkers(g) > max0 && s.capacity(g) > cap0, `粮仓升到 2 级：工人上限 ${max0} → ${s.maxWorkers(g)}，容量 ${cap0} → ${s.capacity(g)}`);
+  check(m0 - s.money === cost.money && wh.goods.wood === 100 - cost.wood, `升级花了 ${cost.money} 文和木料 ${cost.wood}`);
+  // 农田：升级多招人，长得更快
+  const farm = B(w, 'farm')[0];
+  farm.growth = 0; staffUp(); run(s, 0.3); const slow = farm.growth;
+  wh.goods.wood = 100; s.upgrade(farm); s.upgrade(farm);
+  farm.growth = 0; staffUp(); run(s, 0.3); const fast = farm.growth;
+  check(farm.lvl === 3 && fast > slow * 1.4, `农田升到 3 级、多招人后长得更快（${slow.toFixed(2)} → ${fast.toFixed(2)}）`);
+}
+
+// 10. 漆坊：缺木料就断料；运工去货栈取木料
+{
+  const { w, s } = fresh();
+  run(s, 1);
+  const staffUp = () => { for (const h of B(w, 'house')) { h.level = Math.max(h.level, 2); h.pop = 12; h.food = 50; } };
+  const sp = findSpot(w, 'lacquer', (i, j) => w.roadsNear({ i, j, size: 2 }).some(k => w.reach[k]));
+  s.apply('lacquer', [sp]);
+  const shop = B(w, 'lacquer')[0];
+  shop.sap = 60; shop.wood = 0;
+  for (let k = 0; k < 10; k++) { staffUp(); run(s, 0.1); }
+  check(shop.icon === '断料' && /木料/.test(shop.status), `只有生漆没有木料：${shop.status}`);
+  const ws = findSpot(w, 'warehouse', (i, j) => w.roadsNear({ i, j, size: 2 }).some(k => w.reach[k]));
+  s.apply('warehouse', [ws]);
+  B(w, 'warehouse')[0].goods.wood = 60;
+  let fetched = false;
+  for (let k = 0; k < 80 && !fetched; k++) { staffUp(); run(s, 0.1); fetched = shop.wood > 0 || shop.out > 0; }
+  check(fetched, `运工从货栈取回木料（漆坊木料 ${Math.floor(shop.wood)}）`);
 }
 
 console.log(`\n${pass} 项通过，${fail} 项未通过`);

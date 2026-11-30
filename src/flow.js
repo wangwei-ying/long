@@ -37,6 +37,7 @@ export function flowLinks(sim) {
     if (b.type === 'teagarden') link(b, nearest(b, warehouses), 'tea');
     if (b.type === 'grove') link(b, nearest(b, lacquers), 'lacquer');
     if (b.type === 'lacquer') link(b, nearest(b, warehouses), 'lacquer');
+    if (b.type === 'lumber') link(b, nearest(b, lacquers.length ? lacquers : warehouses), 'lacquer');
     if (b.type === 'tradepost') {
       links.push({ from: { i: W.entry.i - 2, j: W.entry.j, size: 1, virtual: true }, to: b, chain: 'trade', bad: BAD.has(b.icon) });
       const pending = Object.values(b.out).some(v => v >= 1);

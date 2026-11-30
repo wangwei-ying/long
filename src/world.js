@@ -118,9 +118,19 @@ export class World {
       if (!near) return { ok: false, reason: `须建在河边 ${R} 格内` };
     }
     if (def.nearMountain && !this.nearType(i, j, def.size, def.nearMountain, T_MOUNTAIN)) return { ok: false, reason: `须建在山脚 ${def.nearMountain} 格内` };
+    if (def.nearForest && this.treesAround(i, j, def.size, 3) < def.nearForest) return { ok: false, reason: `须建在树林旁（周围三格内至少 ${def.nearForest} 棵树）` };
     return { ok: true, trees };
   }
 
+  // footprint 外圈 R 格内的树（伐木场选址）
+  treesAround(i, j, size, R) {
+    let n = 0;
+    for (let y = j - R; y < j + size + R; y++) for (let x = i - R; x < i + size + R; x++) {
+      if (x >= i && x < i + size && y >= j && y < j + size) continue;
+      if (this.inside(x, y) && this.tree[this.idx(x, y)]) n++;
+    }
+    return n;
+  }
   // 含地图外围地形：footprint 周围 R 格内有没有某种地形
   nearType(i, j, size, R, t) {
     const E = N + EXT * 2;
