@@ -8,6 +8,7 @@ export const CHAINS = {
   pottery: { name: '陶', color: 0x4fae96, label: '陶器' },
   side: { name: '鱼', color: 0x6fb6e0, label: '鱼肉奶蛋' },
   tea: { name: '茶', color: 0x8ac24a, label: '茶叶' },
+  wool: { name: '毛', color: 0xd8c8a0, label: '羊毛与毛布' },
   lacquer: { name: '漆', color: 0xb0302a, label: '生漆与漆器' },
   trade: { name: '商', color: 0x9a72e0, label: '商队' },
   service: { name: '巡', color: 0x5d9fdc, label: '集市到民居' },
@@ -35,6 +36,8 @@ export function flowLinks(sim) {
     if (b.type === 'kiln') link(b, nearest(b, warehouses), 'pottery');
     if (['fishery', 'pasture', 'pigsty', 'coop'].includes(b.type)) link(b, nearest(b, granaries), 'side');
     if (b.type === 'meadow') link(b, nearest(b, of('pasture')), 'side');
+    if (b.type === 'pasture' && of('textile').length) link(b, nearest(b, of('textile')), 'wool');
+    if (b.type === 'textile') link(b, nearest(b, warehouses), 'wool');
     if (b.type === 'teagarden') link(b, nearest(b, warehouses), 'tea');
     if (b.type === 'grove') link(b, nearest(b, lacquers), 'lacquer');
     if (b.type === 'lacquer') link(b, nearest(b, warehouses), 'lacquer');

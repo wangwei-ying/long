@@ -228,6 +228,36 @@ export function foliageSprite(type, size, x, y, z, upright = false, seedIn = nul
   return m;
 }
 
+// 把一座建筑里的叶团合成一个实例网格：几丛叶子只画一次（位置写进 iPos）
+export function mergeSprites(root, keep = new Set()) {
+  root.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
+  const list = [];
+  const walk = o => {
+    if (keep.has(o)) return;
+    if (o.isMesh && o.userData.sprite && o.material === foliageMats().mat) list.push(o);
+    for (const c of o.children) walk(c);
+  };
+  walk(root);
+  if (list.length < 2) return;
+  const g = spriteGeometry(list.length);
+  const ip = g.attributes.iPos.array, id = g.attributes.iData.array, im = g.attributes.iMisc.array;
+  const v = new THREE.Vector3();
+  list.forEach((m, k) => {
+    v.setFromMatrixPosition(new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld));
+    ip.set([v.x, v.y, v.z], k * 3);
+    id.set(m.geometry.attributes.iData.array.subarray(0, 4), k * 4);
+    im.set(m.geometry.attributes.iMisc.array.subarray(0, 4), k * 4);
+    m.parent.remove(m);
+  });
+  const merged = new THREE.Mesh(g, foliageMats().mat);
+  merged.customDepthMaterial = foliageMats().depth;
+  merged.userData.sprite = true;
+  merged.frustumCulled = false;
+  merged.castShadow = true;
+  root.add(merged);
+}
+
 // ---------- 枝干 ----------
 function taperTube(pts, r0, r1, radial = 6) {
   const curve = new THREE.CatmullRomCurve3(pts);

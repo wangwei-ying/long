@@ -319,6 +319,8 @@ export class Bot {
     if (n('pasture') < Math.min(3, Math.ceil(want / 28)) && n('meadow') && this.affordJobs('pasture') && this.build('pasture', 33, 12, 10, `奶不够（目标 ${Math.round(want)}/月）`)) return;
     if (n('coop') < Math.min(3, Math.ceil(want / 35)) && this.affordJobs('coop') && this.build('coop', 24, 13, 10, `蛋不够（目标 ${Math.round(want)}/月）`)) return;
     if (n('pigsty') < Math.min(3, Math.ceil(want / 30)) && this.affordJobs('pigsty') && this.build('pigsty', 31, 13, 10, `肉不够（目标 ${Math.round(want)}/月）`)) return;
+    // 牧场的羊毛：每两座牧场配一座纺织坊
+    if (n('pasture') && n('textile') < Math.ceil(n('pasture') / 2) && this.affordJobs('textile') && this.build('textile', 27, 14, 10, '牧场的羊毛要纺成毛布')) return;
   }
 
   // 茶与漆器：大宅以上要用，园第的条件
@@ -433,9 +435,10 @@ export class Bot {
     T.silk = silk > (push ? 50 : 140) ? { mode: 'export', keep: push ? 30 : 80 } : rich4 >= 2 && s.avgStats(3).prod.silk < 8 ? { mode: 'import', keep: 40 } : { mode: 'none', keep: 60 };
     T.food = food > (push ? 500 : 900) ? { mode: 'export', keep: push ? 350 : 500 } : { mode: 'none', keep: 300 };
     // 茶、漆器、鱼肉：多了就卖；第四阶段自产不够时向商队进口补缺
-    for (const g of ['tea', 'lacquer', 'fish', 'meat', 'milk', 'egg']) {
+    for (const g of ['tea', 'lacquer', 'fish', 'meat', 'milk', 'egg', 'cloth', 'wool']) {
       const have = s.storageStock(g);
       T[g] = have > 160 ? { mode: 'export', keep: 100 }
+        : g === 'wool' || g === 'cloth' ? { mode: 'none', keep: 60 }
         : s.stage >= 3 && s.money > 3000 && have < 40 && (['fish', 'meat', 'milk', 'egg'].includes(g) || this.B({ tea: 'teagarden', lacquer: 'lacquer' }[g]).length) ? { mode: 'import', keep: 90 }
         : { mode: 'none', keep: 60 };
     }

@@ -261,5 +261,29 @@ const findSpot = (w, kind, pred = () => true) => {
   check(fed, `草场割的草料送进了牧场（牧场草料 ${Math.floor(pa.feed)}）`);
 }
 
+// 12. 羊毛与纺织：牧场剪毛送纺织坊，织成毛布；府邸有毛布赋税多一成
+{
+  const { w, s } = fresh();
+  run(s, 1);
+  const staffUp = () => { for (const h of B(w, 'house')) { h.level = Math.max(h.level, 2); h.pop = 12; h.food = 50; } };
+  const near = (k) => findSpot(w, k, (i, j) => w.roadsNear({ i, j, size: BUILDINGS[k].size }).some(q => w.reach[q]));
+  s.apply('pasture', [near('pasture')]);
+  s.apply('textile', [near('textile')]);
+  const pa = B(w, 'pasture')[0], tx = B(w, 'textile')[0];
+  let got = false;
+  for (let k = 0; k < 80 && !got; k++) { staffUp(); pa.feed = Math.max(pa.feed, 40); run(s, 0.1); got = tx.wool > 0 || tx.out > 0 || tx.prog > 0; }
+  check(got, `牧场剪下的羊毛送进了纺织坊（纺织坊羊毛 ${Math.floor(tx.wool)}）`);
+  tx.wool = 40;
+  for (let k = 0; k < 25; k++) { staffUp(); run(s, 0.1); }
+  check(s.stockOf('cloth') > 0 || s.history.some(x => x.prod.cloth > 0), `纺织坊织出了毛布（全城 ${s.stockOf('cloth')}）`);
+  const h = B(w, 'house').find(x => x.level >= 1);
+  for (const o of B(w, 'house')) if (o !== h) { o.pop = 0; o.level = 1; }
+  Object.assign(h, { level: 4, pop: 20, food: 100, cloth: 0, fish: 0, meat: 0, milk: 0, egg: 0 });
+  s.monthTick(); const t0 = s.last.tax;
+  Object.assign(h, { level: 4, pop: 20, food: 100, cloth: 10 });
+  s.monthTick(); const t1 = s.last.tax;
+  check(t1 === Math.round(20 * HOUSE_LEVELS[4].tax * 1.1) && t0 === Math.round(20 * HOUSE_LEVELS[4].tax), `府邸有毛布：赋税 ${t0} → ${t1}`);
+}
+
 console.log(`\n${pass} 项通过，${fail} 项未通过`);
 process.exit(fail ? 1 : 0);

@@ -738,10 +738,11 @@ ${BRUSH_GLSL}`)
     const c = (v, per) => Math.ceil(Math.max(0, v - 0.01) / per);
     switch (b.type) {
       case 'granary': return { food: c(b.food, 100), fish: c(b.fish, 15), meat: c(b.meat, 20), milk: c(b.milk, 15), egg: c(b.egg, 20) };
-      case 'warehouse': return { pottery: c(b.goods.pottery, 25), silk: c(b.goods.silk, 25), tea: c(b.goods.tea, 15), lacquer: c(b.goods.lacquer, 10), wood: c(b.goods.wood || 0, 20) };
+      case 'warehouse': return { pottery: c(b.goods.pottery, 25), silk: c(b.goods.silk, 25), tea: c(b.goods.tea, 15), lacquer: c(b.goods.lacquer, 10), wood: c(b.goods.wood || 0, 20), cloth: c(b.goods.cloth || 0, 10) };
       case 'lumber': return { wood: b.growth >= 1 ? 99 : Math.floor(b.growth * 6) };
       case 'fishery': return { fish: b.growth >= 1 ? 99 : Math.floor(b.growth * 6) };
-      case 'pasture': return { hay: c(b.feed, 15), milk: c(b.milk, 10), meat: c(b.meat, 20) };
+      case 'pasture': return { hay: c(b.feed, 15), milk: c(b.milk, 10), meat: c(b.meat, 20), wool: c(b.wool, 10) };
+      case 'textile': return { wool: c(b.wool, 25), cloth: c(b.out, 5) };
       case 'pigsty': return { feed: c(b.feed, 12), meat: c(b.meat, 15) };
       case 'coop': return { egg: c(b.egg, 10), feed: c(b.feed, 12) };
       case 'meadow': return { hay: b.growth >= 1 ? 99 : 0 };
@@ -931,8 +932,15 @@ ${BRUSH_GLSL}`)
       g.position.set(p.x - N / 2, h, p.z - N / 2);
       g.userData.inner.position.y = bob;
       const ud = g.userData;
+      // 远景：车前水牛的腿看不清，藏起来；路上的人和牲口也不投影
+      const far = !this.nearView;
+      if (ud.lodFar !== far) {
+        ud.lodFar = far;
+        g.traverse(o => { if (o.isMesh) o.castShadow = !far && !o.userData.noShadow; });
+        for (const an of ud.animals || []) an.userData.legs.forEach(l => { l.visible = !far; });
+      }
       // 拉车的水牛、商队的驴：走路时迈腿
-      if (ud.animals) {
+      if (ud.animals && !far) {
         const walking = this.sim.speed > 0 && !(wk.phase === 'gone' && wk.depart > 7);
         for (const an of ud.animals) an.userData.legs.forEach((l, i) => { l.rotation.x = walking ? Math.sin(this.time * 8 + wk.id + (i === 0 || i === 3 ? 0 : Math.PI)) * 0.4 : 0; });
       }
