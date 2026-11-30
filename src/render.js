@@ -6,6 +6,7 @@ import { mulberry32 } from './noise.js';
 import { Post } from './post.js';
 import { Forest, FU, foliageSprite } from './trees.js';
 import { FlowLayer } from './flow.js';
+import { BRUSH, BRUSH_GLSL } from './materials.js';
 
 const NOISE_GLSL = /* glsl */`
 float tHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -26,7 +27,12 @@ export class Renderer {
     this.sim = sim;
     this.size = N + MARGIN * 2;
     const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
-    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    // 画质：auto 按帧时间自动调渲染分辨率（动态分辨率）；high / mid / low 固定
+    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.quality = 'auto';
+    this.fps = 60;
+    this.ftAcc = 0; this.ftN = 0; this.fastSecs = 0;
+    r.setPixelRatio(Math.min(this.dpr, 1.5));
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFSoftShadowMap;
     r.shadowMap.autoUpdate = false; // 阴影每 3 帧更新一次
@@ -184,6 +190,7 @@ export class Renderer {
     const mat = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0 });
     mat.onBeforeCompile = sh => {
       Object.assign(sh.uniforms, this.tu);
+      sh.uniforms.uBrush = BRUSH;
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vWPos; varying vec3 vWN;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal);');
@@ -191,7 +198,8 @@ export class Renderer {
         .replace('#include <common>', `#include <common>
 uniform sampler2D uTiles; uniform sampler2D uPreview; uniform sampler2D uHaz; uniform sampler2D uWx; uniform float uN, uOverlay, uGrid, uTime, uFlood, uDelta;
 varying vec3 vWPos; varying vec3 vWN;
-${NOISE_GLSL}`)
+${NOISE_GLSL}
+${BRUSH_GLSL}`)
         .replace('#include <color_fragment>', /* glsl */`
 {
   vec2 tp = vWPos.xz + uN * 0.5;
@@ -273,7 +281,7 @@ ${NOISE_GLSL}`)
   // 地图以外：降低饱和度与亮度
   float lum = dot(col, vec3(0.3, 0.59, 0.11));
   col = mix(mix(vec3(lum), col, 0.8), col, inside);
-  diffuseColor.rgb = col;
+  diffuseColor.rgb = brushPaint(col, vWPos.xz * 1.3);
 }`);
     };
     this.terrain = new THREE.Mesh(geo, mat);
@@ -574,11 +582,41 @@ ${NOISE_GLSL}`)
   }
 
   resize(w, h) {
+    this.w = w; this.h = h;
     this.renderer.setSize(w, h, false);
     const pr = this.renderer.getPixelRatio();
-    this.post.setSize(Math.floor(w * pr), Math.floor(h * pr));
+    this.post.setSize(Math.floor(w * pr), Math.floor(h * pr), pr);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+  }
+
+  // ---------- 画质 ----------
+  setQuality(q) {
+    this.quality = q;
+    const pr = { high: this.dpr, mid: Math.min(this.dpr, 1), low: 0.7, auto: Math.min(this.dpr, 1.5) }[q];
+    this.post.setSamples(q === 'low' ? 0 : q === 'mid' ? 2 : 4);
+    this.post.ao = q !== 'low';
+    this.setScale(pr);
+  }
+  setScale(pr) {
+    pr = Math.round(Math.max(0.6, Math.min(this.dpr, pr)) * 100) / 100;
+    if (Math.abs(pr - this.renderer.getPixelRatio()) < 0.01) return;
+    this.renderer.setPixelRatio(pr);
+    if (this.w) this.resize(this.w, this.h);
+  }
+  // 每秒统计一次平均帧时间；自动档太慢就降分辨率，连续几秒有余量再升回去
+  measure(dt) {
+    if (dt > 1.5) return; // 切到后台回来那一帧不算
+    this.ftAcc += dt; this.ftN++;
+    if (this.ftAcc < 1) return;
+    const avg = this.ftAcc / this.ftN;
+    this.fps = Math.round(1 / avg);
+    this.ftAcc = 0; this.ftN = 0;
+    if (this.quality !== 'auto') return;
+    const pr = this.renderer.getPixelRatio();
+    if (avg > 1 / 45) { this.fastSecs = 0; this.setScale(pr - (avg > 1 / 25 ? 0.2 : 0.1)); }
+    else if (avg < 1 / 56 && ++this.fastSecs >= 4) { this.fastSecs = 0; this.setScale(pr + 0.1); }
+    if (avg > 1 / 30 && this.renderer.getPixelRatio() <= 0.6) this.post.setSamples(0);
   }
 
   // ---------- 昼夜 ----------
@@ -655,6 +693,7 @@ ${NOISE_GLSL}`)
     this.pu.uInk.value = this.ink ? 1 : 0;
     this.pu.uPaint.value = this.paint ? 1 : 0;
     this.pu.uOil.value = this.style === 'oil' ? 1 : 0;
+    BRUSH.value = { oil: 1, ink: 0.35, plain: 0 }[this.style];
     this.su.uPaint.value = this.paint ? 1 : 0;
     this.wu.uPaint.value = this.paint ? 1 : 0;
     this.updateLighting(rig.target, rig.dist);
@@ -682,7 +721,7 @@ ${NOISE_GLSL}`)
       this.marker.userData.arrow.position.y = 0.9 + s * 0.3 + Math.abs(Math.sin(this.time * 3)) * 0.25;
       this.marker.userData.ring.material.opacity = 0.55 + 0.4 * Math.sin(this.time * 4);
     }
-    if ((this.frameNo = (this.frameNo || 0) + 1) % 3 === 1) this.renderer.shadowMap.needsUpdate = true;
+    if ((this.frameNo = (this.frameNo || 0) + 1) % (this.quality === 'low' ? 6 : 3) === 1) this.renderer.shadowMap.needsUpdate = true;
     this.post.render(this.scene);
   }
 

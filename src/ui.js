@@ -21,6 +21,7 @@ const DIRECT = ['select', 'road', 'clear'];
 const PORTRAITS = [['house', 'house', 3], ['well', 'well', 0], ['garden', 'garden', 0], ['farm', 'farm', 0], ['granary', 'granary', 0], ['market', 'market', 0], ['tradepost', 'tradepost', 0],
   ['mulberry', 'mulberry', 0], ['silk', 'silk', 0], ['kiln', 'kiln', 0], ['warehouse', 'warehouse', 0], ['temple', 'temple', 0], ['teahouse', 'teahouse', 0],
   ['firehouse', 'firehouse', 0], ['repair', 'repair', 0], ['levee', 'levee', 0]];
+const QUALITY = { auto: ['自', '自动'], high: ['高', '高'], mid: ['中', '中'], low: ['低', '低'] };
 const PAINT = { oil: ['油', '油画'], ink: ['墨', '国画'], plain: ['实', '写实'] };
 
 const GOODS = [['food', '粮食', 20], ['pottery', '陶器', 10], ['silk', '丝绸', 10], ['cocoon', '蚕茧', 10]];
@@ -179,6 +180,16 @@ export class UI {
     $('#opt-trade').addEventListener('click', () => this.showSide($('#trade').hidden ? 'trade' : null));
     $('#opt-day').addEventListener('click', () => { const r = this.game.renderer; r.dayCycle = !r.dayCycle; if (!r.dayCycle) r.dayTime = 0.36; this.syncToggles(); });
     $('#opt-paint').addEventListener('click', () => { const r = this.game.renderer; r.style = { oil: 'ink', ink: 'plain', plain: 'oil' }[r.style]; this.toast(`画风：${{ oil: '油画', ink: '国画', plain: '写实' }[r.style]}`, 'info'); this.syncToggles(); });
+    $('#opt-quality').addEventListener('click', () => {
+      const r = this.game.renderer, q = { auto: 'high', high: 'mid', mid: 'low', low: 'auto' }[r.quality];
+      r.setQuality(q);
+      try { localStorage.setItem('jiangshan-quality', q); } catch {}
+      this.toast(`画质：${QUALITY[q][1]}`, 'info');
+      this.syncToggles();
+    });
+    try { const q = localStorage.getItem('jiangshan-quality'); if (QUALITY[q]) this.game.renderer.setQuality(q); } catch {}
+    $('#opt-view').addEventListener('click', () => { $('#viewpop').hidden = !$('#viewpop').hidden; this.syncToggles(); });
+    document.addEventListener('pointerdown', e => { if (!e.target.closest('#dk-view') && !$('#viewpop').hidden) { $('#viewpop').hidden = true; this.syncToggles(); } });
     $('#opt-ink').addEventListener('click', () => { const r = this.game.renderer; r.ink = !r.ink; this.syncToggles(); });
     $('#opt-help').addEventListener('click', () => this.openHelp());
     $('#opt-save').addEventListener('click', () => this.game.save(false));
@@ -199,8 +210,12 @@ export class UI {
     $('#opt-day').setAttribute('aria-pressed', r.dayCycle);
     $('#opt-ink').setAttribute('aria-pressed', r.ink);
     $('#opt-paint').setAttribute('aria-pressed', r.style !== 'plain');
-    $('#paint-badge').textContent = PAINT[r.style][0];
-    $('#opt-paint').dataset.tip = `画风 · ${PAINT[r.style][1]}|点击在油画、国画、写实间切换`;
+    $('#paint-val').textContent = PAINT[r.style][1];
+    $('#quality-val').textContent = `${QUALITY[r.quality][1]} · ${r.fps} 帧`;
+    $('#opt-quality').setAttribute('aria-pressed', 'true');
+    $('#opt-view').setAttribute('aria-expanded', !$('#viewpop').hidden);
+    this.syncQualityTip();
+    $('#opt-paint').dataset.tip = `画风|点击在油画、国画、写实间切换`;
     document.querySelectorAll('[data-speed]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.speed === this.sim.speed));
   }
 
@@ -467,7 +482,14 @@ export class UI {
     $('#info-body').innerHTML = rows.join('');
   }
 
+  syncQualityTip() {
+    const r = this.game.renderer;
+    if (!$('#viewpop').hidden) $('#quality-val').textContent = `${QUALITY[r.quality][1]} · ${r.fps} 帧`;
+    $('#opt-quality').dataset.tip = `画质 · ${QUALITY[r.quality][1]}|现在约 ${r.fps} 帧/秒，渲染分辨率 ${Math.round(r.renderer.getPixelRatio() * 100)}%。\n点击切换：自动（按帧率调分辨率）→ 高 → 中 → 低`;
+  }
+
   update() {
+    this.syncQualityTip();
     const s = this.sim;
     $('#st-money').textContent = Math.floor(s.money).toLocaleString('zh-CN');
     $('#st-pop').textContent = s.population;

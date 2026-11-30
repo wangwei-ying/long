@@ -341,7 +341,9 @@ class Game {
   }
 
   frame(now) {
-    const dt = Math.min(0.05, (now - this.last) / 1000);
+    const raw = (now - this.last) / 1000;
+    this.renderer.measure(raw);
+    const dt = Math.min(0.05, raw);
     this.last = now;
     this.sim.update(dt);
     this.rig.update(dt);

@@ -7,7 +7,8 @@ import { foliageSprite } from './trees.js';
 const geoCache = new Map();
 const cached = (key, make) => { if (!geoCache.has(key)) geoCache.set(key, make()); return geoCache.get(key); };
 
-const std = (color, r = 0.85, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: r, metalness: 0, ...extra });
+// 所有模型材质都带油画笔触（见 materials.js 的 brushPaint）
+const std = (color, r = 0.85, extra = {}) => D(new THREE.MeshStandardMaterial({ color, roughness: r, metalness: 0, ...extra }), 'plain');
 export const glowMats = [];
 const glow = (color, emissive) => {
   const m = std(color, 0.6, { emissive, emissiveIntensity: 0 });

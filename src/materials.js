@@ -11,9 +11,29 @@ float tNoise(vec2 p){
 float tFbm(vec2 p){ float v = 0.0, a = 0.5; for (int k = 0; k < 4; k++){ v += a * tNoise(p); p = p * 2.03 + 13.7; a *= 0.5; } return v; }
 `;
 
+// 油画笔触画在模型表面上（世界坐标里的短笔痕 + 冷暖色斑 + 一点厚涂起伏），不再靠整屏滤镜
+// uBrush：油画 1、国画 0.35、写实 0
+export const BRUSH = { value: 1 };
+export const BRUSH_GLSL = /* glsl */`
+uniform float uBrush;
+float brushH;
+vec3 brushPaint(vec3 col, vec2 p){
+  float ang = tNoise(p * 0.55 + 7.3) * 3.1416;
+  vec2 d = vec2(cos(ang), sin(ang));
+  vec2 q = vec2(dot(p, d), dot(p, vec2(-d.y, d.x)));
+  float dab = tNoise(vec2(q.x * 2.4, q.y * 13.0));
+  float hair = tNoise(vec2(q.x * 10.0, q.y * 70.0));
+  brushH = (dab * 0.7 + hair * 0.3) * uBrush;
+  vec3 c = col * (1.0 + (dab - 0.5) * 0.24 + (hair - 0.5) * 0.1);
+  c *= mix(vec3(0.95, 0.98, 1.06), vec3(1.06, 1.0, 0.92), dab);
+  return mix(col, c, uBrush);
+}
+`;
+
 const HELPERS = /* glsl */`
 varying vec3 vDLocal; varying vec3 vDWorld; varying vec3 vDWN; varying vec2 vRoof;
 ${NOISE_GLSL}
+${BRUSH_GLSL}
 vec2 roofCoord(){ return (abs(vRoof.x) + abs(vRoof.y) > 1e-5) ? vec2(vRoof.x, vRoof.y) : vec2(vDLocal.x, abs(vDLocal.z)); }
 vec2 triUV(vec3 p, vec3 n){ vec3 a = abs(n); if (a.y > a.x && a.y > a.z) return p.xz; if (a.x > a.z) return p.zy; return p.xy; }
 vec3 dBump(vec3 p, vec3 n, float h, float fd){
@@ -28,6 +48,7 @@ vec3 dBump(vec3 p, vec3 n, float h, float fd){
 
 // 每种材质：设置 diffuseColor.rgb、凹凸高度 dH、粗糙度系数 dRough、窗棂遮罩 dBar
 const KINDS = {
+  plain: '',
   tile: /* glsl */`
     vec2 rc = roofCoord();
     float u = rc.x * 15.0;
@@ -134,13 +155,14 @@ const KINDS = {
     dH = dBar * 0.4;`,
 };
 
-const STRENGTH = { bark: 0.006, tile: 0.012, glaze: 0.012, thatch: 0.018, wood: 0.006, timber: 0.002, plaster: 0.002, earth: 0.008, stone: 0.008, paving: 0.006, painted: 0.002, lattice: 0.004 };
+const STRENGTH = { plain: 0.004, bark: 0.006, tile: 0.012, glaze: 0.012, thatch: 0.018, wood: 0.006, timber: 0.002, plaster: 0.002, earth: 0.008, stone: 0.008, paving: 0.006, painted: 0.002, lattice: 0.004 };
 
 export function applyDetail(mat, kind) {
   const code = KINDS[kind];
   if (!code) return mat;
   mat.customProgramCacheKey = () => 'detail-' + kind;
   mat.onBeforeCompile = sh => {
+    sh.uniforms.uBrush = BRUSH;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec2 aRoof; varying vec2 vRoof; varying vec3 vDLocal; varying vec3 vDWorld; varying vec3 vDWN;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -158,7 +180,10 @@ export function applyDetail(mat, kind) {
       .replace('#include <common>', '#include <common>\n' + HELPERS)
       .replace('#include <color_fragment>', `#include <color_fragment>
         float dH = 0.0; float dRough = 1.0; float dBar = 0.0;
-        { ${code} }`)
+        { ${code} }
+        brushH = 0.0;
+        diffuseColor.rgb = brushPaint(diffuseColor.rgb, triUV(vDWorld, vDWN) * 1.6);
+        dH += brushH * 0.6;`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = clamp(roughnessFactor * dRough, 0.05, 1.0);')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n normal = dBump(-vViewPosition, normal, dH * ${STRENGTH[kind].toFixed(4)}, faceDirection);`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance *= (1.0 - dBar);');
