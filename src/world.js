@@ -117,7 +117,19 @@ export class World {
       }
       if (!near) return { ok: false, reason: `须建在河边 ${R} 格内` };
     }
+    if (def.nearMountain && !this.nearType(i, j, def.size, def.nearMountain, T_MOUNTAIN)) return { ok: false, reason: `须建在山脚 ${def.nearMountain} 格内` };
     return { ok: true, trees };
+  }
+
+  // 含地图外围地形：footprint 周围 R 格内有没有某种地形
+  nearType(i, j, size, R, t) {
+    const E = N + EXT * 2;
+    for (let y = j - R; y < j + size + R; y++) for (let x = i - R; x < i + size + R; x++) {
+      const ex = x + EXT, ey = y + EXT;
+      if (ex < 0 || ey < 0 || ex >= E || ey >= E) continue;
+      if (this.extType[ey * E + ex] === t) return true;
+    }
+    return false;
   }
 
   clearTrees(i, j, size) {
@@ -285,7 +297,7 @@ export class World {
     }
     for (const b of this.buildings.values()) {
       if (b.type === 'ruin') { splat(b.i + b.size / 2, b.j + b.size / 2, [-1.5, 2], sum, 'sum'); continue; }
-      const key = b.type === 'house' ? (b.level >= 5 ? 'house5' : b.level === 4 ? 'house4' : b.level === 3 ? 'house3' : null) : b.type;
+      const key = b.type === 'house' ? (b.level >= 3 ? 'house' + b.level : null) : b.type;
       const src = key && FENGSHUI[key];
       if (src) splat(b.i + b.size / 2, b.j + b.size / 2, src, sum, 'sum');
     }

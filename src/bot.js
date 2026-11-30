@@ -1,5 +1,10 @@
 // 自动玩家：只用玩家能用的指令（建造 / 拆除 / 商队设定），按看得到的信息做决定。用于自动验收和「AI 自动经营」演示。
-import { BUILDINGS, HOUSE_LEVELS, FENGSHUI_L3, FENGSHUI_L4, FENGSHUI_L5, N, T_WATER } from './config.js';
+import { BUILDINGS, HOUSE_LEVELS, FENGSHUI_L3, FENGSHUI_L4, FENGSHUI_L5, FENGSHUI_L6, FENGSHUI_L7, N, T_WATER } from './config.js';
+import { fengshuiPreview } from './fsview.js';
+
+// 装饰：按预览算出的风水增益挑种类和位置
+const DECOS = ['bamboo', 'pond', 'rockery', 'lions', 'archway'];
+const FS_NEED = [0, 0, FENGSHUI_L3, FENGSHUI_L4, FENGSHUI_L5, FENGSHUI_L6, FENGSHUI_L7, 99];
 
 const line = (i0, j0, i1, j1) => {
   const out = [];
@@ -13,13 +18,21 @@ const STREETS = [
   { name: '官道西段', tiles: line(7, 24, 13, 24), housing: true },
   { name: '北街', tiles: line(6, 20, 21, 20), housing: true },
   { name: '西巷', tiles: line(6, 19, 6, 33), housing: false },
-  { name: '南街', tiles: line(6, 28, 21, 28), housing: true },
+  { name: '西环路', tiles: line(3, 25, 3, 40), housing: false },
+  { name: '南街', tiles: line(4, 28, 21, 28), housing: true, via: '西环路' },
   { name: '中巷', tiles: line(22, 19, 22, 33), housing: false },
-  { name: '南二街', tiles: line(7, 32, 21, 32), housing: true },
+  { name: '南二街', tiles: line(4, 32, 21, 32), housing: true, via: '西环路' },
   { name: '东大街', tiles: line(27, 24, 35, 24), housing: false },
   { name: '作坊巷', tiles: line(29, 18, 29, 30), housing: false },
   { name: '北二街', tiles: line(7, 16, 21, 16), housing: true },
   { name: '北巷', tiles: line(14, 16, 14, 18), housing: false },
+  // 后期：南边林地开出工人街区（大宅人家出工少，要靠小户补劳力）
+  { name: '南三街', tiles: line(4, 36, 21, 36), housing: true, via: '西环路' },
+  { name: '南四街', tiles: line(4, 40, 21, 40), housing: true, via: '西环路' },
+  // 后期：沿山脚的山前街（茶园、漆林、牧场），河西岸的河滨路（渔坊）
+  { name: '北山路', tiles: line(26, 23, 26, 10), housing: false },
+  { name: '山前街', tiles: line(15, 10, 38, 10), housing: false },
+  { name: '河滨路', tiles: line(36, 11, 36, 20), housing: false },
 ];
 
 export class Bot {
@@ -28,6 +41,8 @@ export class Bot {
     this.hungry = new Map();     // 民居 id → 连续缺粮的次数
     this.faithless = new Map();
     this.funless = new Map();
+    this.eduless = new Map();
+    this.operaless = new Map();
     this.builtStreets = new Set();
     this.steps = 0;
   }
@@ -43,7 +58,7 @@ export class Bot {
   get houses() { return this.B('house'); }
   fits(kind, i, j) { return this.w.canPlace(kind, i, j).ok; }
   roadOK(kind, i, j) {
-    if (kind === 'well' || kind === 'garden' || kind === 'levee') return true;
+    if (kind === 'well' || kind === 'garden' || kind === 'levee' || BUILDINGS[kind].deco) return true;
     const b = { i, j, size: BUILDINGS[kind].size, type: kind };
     return this.w.roadsNear(b, kind === 'house' ? 2 : 1).some(k => this.w.reach[k]);
   }
@@ -88,7 +103,7 @@ export class Bot {
     const s = this.s;
     if (s.over || s.won) return;
     this.steps++;
-    const savingForGoal = s.stage >= 2 && s.goalsDone.has('pop3') && s.goalsDone.has('l5') && s.money > 6000;
+    const savingForGoal = s.stage === 2 && s.goalsDone.has('pop3') && s.goalsDone.has('l5') && s.money > 6000;
     this.clearRuins();
     this.levees();
     this.trade();
@@ -100,6 +115,10 @@ export class Bot {
     this.religionAndFun();
     this.fengshui();
     this.industry();
+    this.provisions();
+    this.luxury();
+    this.culture();
+    this.decorate();
     this.safety();
   }
 
@@ -157,8 +176,9 @@ export class Bot {
     const s = this.s, hs = this.houses;
     const lots = hs.filter(h => h.level === 0).length;
     const vacancy = hs.reduce((a, h) => a + (h.level ? HOUSE_LEVELS[h.level].cap - h.pop : 0), 0);
-    const short = s.demand > s.employed;
-    const wantPop = s.stage >= 2 ? 700 : s.stage >= 1 ? 420 : 190;
+    // 第三阶段以后要给新产业留出劳力富余
+    const short = s.demand + (s.stage >= 3 ? 30 : 0) > s.workforce;
+    const wantPop = s.stage >= 3 ? 1000 : s.stage >= 2 ? 700 : s.stage >= 1 ? 420 : 190;
     if (lots >= 4 || (vacancy > 20 && !short)) return;
     if (s.population > wantPop && !short) return;
     this.addLots(6);
@@ -166,6 +186,7 @@ export class Bot {
   addLots(n) {
     for (const st of STREETS) {
       if (!st.housing) continue;
+      if (st.via && !this.street(st.via)) return;
       if (!this.builtStreets.has(st.name) && !this.ensureStreet(st)) return;
       const spots = [];
       for (const [i, j] of st.tiles) for (const d of [-1, 1]) {
@@ -233,6 +254,8 @@ export class Bot {
     const s = this.s;
     if (s.stage < 1 && s.population < 130) return;
     if (!this.builtStreets.has('东大街') && !this.ensureStreet(STREETS.find(t => t.name === '东大街'))) return;
+    // 早早把北山路修好，免得被农田占了路线
+    if (!this.builtStreets.has('北山路')) this.ensureStreet(STREETS.find(t => t.name === '北山路'));
     if (!this.B('kiln').length && this.build('kiln', 33, 25, 8, '烧陶')) return;
     if (!this.B('warehouse').length && this.build('warehouse', 27, 22, 10, '存放陶器丝绸')) return;
     if (!this.builtStreets.has('作坊巷') && !this.ensureStreet(STREETS.find(t => t.name === '作坊巷'))) return;
@@ -251,6 +274,107 @@ export class Bot {
     if (silks < Math.min(4, Math.ceil(silkTarget / 10)) && (this.build('silk', 30, 27, 10, `丝绸目标 ${Math.round(silkTarget)}/月`) || this.build('silk', 24, 30, 14, `丝绸目标 ${Math.round(silkTarget)}/月`))) return;
     const whs = this.B('warehouse');
     if (whs.length < 3 && whs.every(w => w.goods.pottery + w.goods.silk > 300)) this.build('warehouse', 27, 26, 10, '货栈快满了');
+  }
+
+  // 节奏：同一类事每隔几个月才做一次；新产业要等收支为正、劳力有富余
+  pace(key, months) { const t = this.s.t; if (t - (this.last?.[key] ?? -99) < months) return false; (this.last ||= {})[key] = t; return true; }
+  affordJobs(kind) {
+    const s = this.s, w = BUILDINGS[kind].workers || 0;
+    return s.lastTax > 30 && s.money > 1500 && s.workforce - s.demand >= Math.ceil(w * 0.6);
+  }
+  street(name) { return this.builtStreets.has(name) || this.ensureStreet(STREETS.find(t => t.name === name)); }
+  pops(minLevel) { return this.houses.filter(h => h.level >= minLevel).reduce((a, h) => a + h.pop, 0); }
+
+  // 副食：宅院以上的人家吃鱼肉，多交税；园第要一种，世家两种
+  provisions() {
+    const s = this.s;
+    if (s.stage < 3) return;
+    if (!this.street('北山路') || !this.street('山前街')) return;
+    const want = this.pops(3) * 0.05 * 1.25 + 4;
+    const fish = this.B('fishery').length, meat = this.B('pasture').length;
+    if (fish < Math.min(4, Math.ceil(want / 24)) && this.affordJobs('fishery') && this.pace('fish', 1)) {
+      if (!this.street('河滨路')) return;
+      if (this.build('fishery', 37, 12 + fish * 2, 8, `鱼不够（目标 ${Math.round(want)}/月）`)) return;
+    }
+    if (meat < Math.min(4, Math.ceil(want / 22)) && fish > meat && this.affordJobs('pasture') && this.pace('meat', 1)) this.build('pasture', 33, 12, 10, `肉不够（目标 ${Math.round(want)}/月）`);
+  }
+
+  // 茶与漆器：大宅以上要用，园第的条件
+  luxury() {
+    const s = this.s;
+    if (s.stage < 3) return;
+    if (!this.street('北山路') || !this.street('山前街')) return;
+    if (!this.pace('luxury', 0.8)) return;
+    const ok = k => this.affordJobs(k);
+    const rich = this.pops(5);
+    const teaT = rich * 0.03 * 1.3 + 4, lacT = rich * 0.012 * 1.3 + 3;
+    const tg = this.B('teagarden').length, gr = this.B('grove').length, lq = this.B('lacquer').length;
+    if (tg < Math.min(5, Math.ceil(teaT / 14)) && tg <= lq && ok('teagarden') && this.build('teagarden', 28, 8, 12, `茶叶目标 ${Math.round(teaT)}/月`)) return;
+    if (gr < lq + 1 && ok('grove') && this.build('grove', 18, 12, 10, '给漆坊供生漆')) return;
+    if (lq < Math.min(4, Math.ceil(lacT / 7)) && gr > lq && ok('lacquer') && this.build('lacquer', 22, 12, 10, `漆器目标 ${Math.round(lacT)}/月`)) return;
+    const whs = this.B('warehouse');
+    if (whs.length < 4 && whs.every(w => Object.values(w.goods).reduce((a, c) => a + c, 0) > 300)) { this.build('warehouse', 30, 12, 10, '货栈快满了'); return; }
+    // 离货栈太远的集市，就近再建一座货栈，免得挑夫来回跑断腿
+    const far = this.B('market').find(m => !whs.some(w => Math.hypot(w.i - m.i, w.j - m.j) < 12));
+    if (far && whs.length < 5) this.build('warehouse', far.i, far.j, 8, '集市离货栈太远');
+  }
+
+  // 书院（园第）、戏楼（世家）
+  culture() {
+    const s = this.s, hs = this.houses;
+    if (s.stage < 3) return;
+    const l5 = hs.filter(h => h.level >= 5), l6 = hs.filter(h => h.level >= 6);
+    for (const h of hs) {
+      this.eduless.set(h.id, h.level >= 5 && !h.edu ? (this.eduless.get(h.id) || 0) + 1 : 0);
+      this.operaless.set(h.id, h.level >= 6 && !h.opera ? (this.operaless.get(h.id) || 0) + 1 : 0);
+    }
+    const ac = this.B('academy'), op = this.B('opera');
+    const noEdu = hs.filter(h => (this.eduless.get(h.id) || 0) >= 6);
+    const staffed = list => list.every(b => b.staff > 0);
+    if (l5.length && (!ac.length || (noEdu.length >= 4 && ac.length < 4 && staffed(ac)))) {
+      const [ci, cj] = this.centroid(ac.length ? noEdu : l5);
+      if (this.build('academy', ci, cj, 10, ac.length ? `${noEdu.length} 户缺教化` : '大宅子弟要读书')) { noEdu.forEach(h => this.eduless.set(h.id, 0)); return; }
+    }
+    const noOp = hs.filter(h => (this.operaless.get(h.id) || 0) >= 6);
+    if ((l6.length || (l5.length >= 6 && !op.length)) && (!op.length || (noOp.length >= 3 && op.length < 3 && staffed(op)))) {
+      const [ci, cj] = this.centroid(op.length ? noOp : (l6.length ? l6 : l5));
+      if (this.build('opera', ci, cj, 10, op.length ? `${noOp.length} 户想看戏` : '园第要看戏')) noOp.forEach(h => this.operaless.set(h.id, 0));
+    }
+  }
+
+  // 装饰：对风水还差一点的大宅、园第，试几种装饰和附近的空地，按「有用的风水增益 ÷ 造价」挑最划算的
+  decorate() {
+    const s = this.s;
+    if (s.stage < 3) return;
+    const targets = this.houses.filter(h => h.level >= 5 && h.level < 7 && h.fs < FS_NEED[h.level + 1] + 0.15);
+    if (!targets.length || !this.can(60, 600)) return;
+    targets.sort((a, b) => (FS_NEED[b.level + 1] - b.fs) - (FS_NEED[a.level + 1] - a.fs));
+    let best = null;
+    const tried = new Set();
+    for (const h of targets.slice(0, 4)) {
+      for (const kind of [...DECOS, 'pagoda']) {
+        if (!this.can(BUILDINGS[kind].cost, 500)) continue;
+        const R = kind === 'pagoda' ? 5 : 3;
+        for (let y = h.j - R; y <= h.j + R; y++) for (let x = h.i - R; x <= h.i + R; x++) {
+          const key = `${kind}${x},${y}`;
+          if (tried.has(key)) continue; tried.add(key);
+          if (!this.fits(kind, x, y) || this.isFrontage(x, y)) continue;
+          const pv = fengshuiPreview(this.w, s, kind, x, y);
+          if (pv.bad) continue;
+          let gain = 0;
+          for (const a of pv.affected) {
+            const hh = a.h;
+            if (hh.level < 3) continue;
+            const goal = FS_NEED[Math.min(7, hh.level + 1)];
+            const gap = Math.max(0, goal + 0.15 - hh.fs);
+            gain += a.delta > 0 ? Math.min(a.delta, gap + 0.3) * (hh.level >= 5 ? 1 : 0.3) : a.delta * 2;
+          }
+          const score = gain / BUILDINGS[kind].cost;
+          if (gain > 0.4 && (!best || score > best.score)) best = { kind, x, y, score, gain };
+        }
+      }
+    }
+    if (best && this.place(best.kind, best.x, best.y, `风水（预计 +${best.gain.toFixed(1)}）`)) this.w.recomputeAll();
   }
 
   safety() {
@@ -282,6 +406,13 @@ export class Bot {
     const rich4 = this.houses.filter(h => h.level >= 4).length;
     T.silk = silk > (push ? 50 : 140) ? { mode: 'export', keep: push ? 30 : 80 } : rich4 >= 2 && s.avgStats(3).prod.silk < 8 ? { mode: 'import', keep: 40 } : { mode: 'none', keep: 60 };
     T.food = food > (push ? 500 : 900) ? { mode: 'export', keep: push ? 350 : 500 } : { mode: 'none', keep: 300 };
+    // 茶、漆器、鱼肉：多了就卖；第四阶段自产不够时向商队进口补缺
+    for (const g of ['tea', 'lacquer', 'fish', 'meat']) {
+      const have = s.storageStock(g);
+      T[g] = have > 160 ? { mode: 'export', keep: 100 }
+        : s.stage >= 3 && s.money > 3000 && this.B(g === 'tea' ? 'teagarden' : g === 'lacquer' ? 'lacquer' : g === 'fish' ? 'fishery' : 'pasture').length && have < 40 ? { mode: 'import', keep: 90 }
+        : { mode: 'none', keep: 60 };
+    }
   }
 }
 

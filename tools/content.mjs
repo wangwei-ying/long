@@ -1,0 +1,161 @@
+// 新内容专项验收：副食、茶漆、书院戏楼、园第世家、装饰、仓储、存档兼容。用法：node tools/content.mjs
+import { World } from '../src/world.js';
+import { Sim } from '../src/sim.js';
+import { seedStarter } from '../src/scenario.js';
+import { BUILDINGS, HOUSE_LEVELS, MAX_LEVEL, SIDE_TAX, FENGSHUI, WX_OF } from '../src/config.js';
+import { fengshuiPreview } from '../src/fsview.js';
+
+let a = 11;
+Math.random = () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+
+let pass = 0, fail = 0;
+const check = (ok, text) => { console.log(`${ok ? '✓' : '✗'} ${text}`); ok ? pass++ : fail++; };
+const fresh = () => { const w = new World(), s = new Sim(w); seedStarter(s); s.money = 99999; return { w, s }; };
+const run = (s, months) => { const end = s.t + months; while (s.t < end && !s.over) s.update(0.1); };
+const B = (w, t) => [...w.buildings.values()].filter(b => b.type === t);
+const findSpot = (w, kind, pred = () => true) => {
+  for (let j = 0; j < w.N; j++) for (let i = 0; i < w.N; i++) if (w.canPlace(kind, i, j).ok && pred(i, j)) return [i, j];
+  return null;
+};
+
+// 1. 建造规则：茶园要靠山，渔坊要临河
+{
+  const { w } = fresh();
+  const far = [20, 30];
+  const r1 = w.canPlace('teagarden', ...far);
+  check(!r1.ok && /山脚/.test(r1.reason), `远离山的空地不能种茶（${r1.reason}）`);
+  check(!!findSpot(w, 'teagarden'), '山脚下能找到种茶的地方');
+  const r2 = w.canPlace('fishery', ...far);
+  check(!r2.ok && /河边/.test(r2.reason), `离河远的地方不能建渔坊（${r2.reason}）`);
+  check(!!findSpot(w, 'fishery'), '河岸边能找到建渔坊的地方');
+  for (const k of ['pond', 'bamboo', 'rockery', 'lions', 'archway', 'pagoda']) check(BUILDINGS[k].deco && FENGSHUI[k][0] > 0 && WX_OF[k] != null, `装饰「${BUILDINGS[k].name}」有风水加成并属五行${'木火土金水'[WX_OF[k]]}`);
+}
+
+// 2. 生产链：渔坊出鱼进粮仓，漆林 → 漆坊 → 漆器进货栈
+{
+  const { w, s } = fresh();
+  run(s, 1);
+  // 起步村劳力少，新作坊排在最后分人：把各户住满，保证有人干活
+  const staffUp = () => { for (const h of B(w, 'house')) { h.level = Math.max(h.level, 2); h.pop = 12; h.food = 50; } };
+  staffUp();
+  const fs = findSpot(w, 'fishery', (i, j) => w.roadsNear({ i, j, size: 2 }).some(k => w.reach[k]));
+  if (fs) s.apply('fishery', [fs]);
+  const fish = B(w, 'fishery')[0];
+  if (!fish) {
+    // 起步村没有通到河边的路：修一段
+    const road = []; for (let i = 27; i <= 35; i++) road.push([i, 24]);
+    s.apply('road', road);
+    const sp = findSpot(w, 'fishery', (i, j) => w.roadsNear({ i, j, size: 2 }).some(k => w.reach[k]));
+    if (sp) s.apply('fishery', [sp]);
+  }
+  const f2 = B(w, 'fishery')[0];
+  check(!!f2, '在河边建成渔坊');
+  let fishMade = 0;
+  for (let k = 0; k < 30; k++) { staffUp(); run(s, 0.1); }
+  check(f2 && f2.staff > 0, `渔坊有人干活（${f2?.staff}/${f2?.need}）`);
+  for (let k = 0; k < 25; k++) { staffUp(); run(s, 0.1); }
+  fishMade = s.stockOf('fish') + s.cur.prod.fish + (s.history || []).reduce((a, h) => a + h.prod.fish, 0);
+  check(fishMade > 0, `渔坊打上了鱼，送进粮仓（累计 ${Math.round(fishMade)}）`);
+
+  const lq = { i: 0, j: 0 };
+  const sp = findSpot(w, 'lacquer', (i, j) => w.roadsNear({ i, j, size: 2 }).some(k => w.reach[k]));
+  s.apply('lacquer', [sp]);
+  const ws = findSpot(w, 'warehouse', (i, j) => w.roadsNear({ i, j, size: 2 }).some(k => w.reach[k]));
+  s.apply('warehouse', [ws]);
+  const shop = B(w, 'lacquer')[0];
+  shop.sap = 40;
+  for (let k = 0; k < 30; k++) { staffUp(); run(s, 0.1); }
+  check(shop.staff > 0, `漆坊有人干活（${shop.staff}/${shop.need}）`);
+  const made = s.stockOf('lacquer');
+  check(made > 0, `漆坊把生漆做成漆器（全城漆器 ${made}）`);
+  void lq;
+}
+
+// 3. 副食：宅院以上吃鱼肉，赋税加成
+{
+  const { w, s } = fresh();
+  run(s, 1);
+  const h = B(w, 'house').find(x => x.level >= 1);
+  h.level = 3; h.pop = 20; h.food = 100; h.fish = 0; h.meat = 0;
+  for (const o of B(w, 'house')) if (o !== h) { o.pop = 0; o.level = 1; }
+  const tax0 = (() => { const m = s.money; s.monthTick(); return s.last.tax; })();
+  h.fish = 50; h.meat = 50; h.food = 100;
+  const tax2 = (() => { s.monthTick(); return s.last.tax; })();
+  const base = Math.round(20 * HOUSE_LEVELS[3].tax);
+  check(tax0 === base && tax2 === Math.round(base * (1 + SIDE_TAX * 2)), `两种副食让这户赋税从 ${tax0} 涨到 ${tax2}`);
+  check(h.fish < 50 && h.meat < 50, '宅院人家每月吃掉一些鱼肉');
+}
+
+// 4. 园第、世家的条件
+{
+  const { w, s } = fresh();
+  run(s, 1);
+  const h = B(w, 'house')[0];
+  Object.assign(h, { level: 5, pop: 30, food: 100, pottery: 10, silk: 10, tea: 0, lacquer: 0, fish: 0, meat: 0, hasWater: true, faith: true, fun: true, edu: false, opera: false, fs: 6 });
+  check(s.houseEval(h)[0] === 5, '缺茶、漆器、教化、副食时停在大宅');
+  check(s.houseEval(h)[1].some(t => /茶叶/.test(t)) && s.houseEval(h)[1].some(t => /书院/.test(t)), '「升级所需」写明缺茶叶、缺书院');
+  Object.assign(h, { tea: 5, lacquer: 5, edu: true, fish: 5 });
+  check(s.houseEval(h)[0] === 6, '茶、漆器、书院、一种副食、风水 5.5 齐了可升园第');
+  Object.assign(h, { meat: 5, opera: true, fs: 7 });
+  check(s.houseEval(h)[0] === MAX_LEVEL && HOUSE_LEVELS[MAX_LEVEL].name === '世家', '鱼肉俱全、戏楼、风水 6.5 可升世家');
+  h.fs = 6;
+  check(s.houseEval(h)[0] === 6, '风水不到 6.5 升不了世家');
+}
+
+// 5. 装饰：风水预览给出正的增益，宝塔范围最大
+{
+  const { w, s } = fresh();
+  run(s, 1);
+  const h = B(w, 'house').find(x => x.level >= 1);
+  const near = [h.i + 2, h.j + 2];
+  let ok = 0;
+  for (const k of ['pond', 'rockery', 'archway']) {
+    const pv = fengshuiPreview(w, s, k, near[0], near[1]);
+    if (pv.affected.some(a => a.delta > 0)) ok++;
+  }
+  check(ok >= 2, `池塘、假山、牌坊放在民居旁，预览显示风水上升（${ok}/3）`);
+  check(FENGSHUI.pagoda[1] > FENGSHUI.archway[1] && FENGSHUI.archway[1] > FENGSHUI.pond[1], '宝塔影响范围 > 牌坊 > 池塘');
+}
+
+// 6. 两名挑夫：同一集市可同时去粮仓和货栈
+{
+  const { w, s } = fresh();
+  run(s, 1);
+  const ws = findSpot(w, 'warehouse', (i, j) => w.roadsNear({ i, j, size: 2 }).some(k => w.reach[k]));
+  s.apply('warehouse', [ws]);
+  const wh = B(w, 'warehouse')[0]; wh.goods.pottery = 100; wh.goods.tea = 50;
+  const m = B(w, 'market')[0];
+  m.stock.food = 0; m.stock.pottery = 0;
+  for (const g of B(w, 'granary')) g.food = 300;
+  let both = false;
+  for (let k = 0; k < 40 && !both; k++) { s.update(0.1); both = !!(m.outTo && m.outTo.granary && m.outTo.warehouse); }
+  check(both, '集市派出两名挑夫，分别去粮仓和货栈');
+}
+
+// 7. 存档：新字段往返；旧存档（没有新货）也能读
+{
+  const { w, s } = fresh();
+  run(s, 1);
+  const g = B(w, 'granary')[0]; g.fish = 33; g.meat = 22;
+  const h = B(w, 'house')[0]; h.tea = 7; h.eduUntil = s.t + 5;
+  const d = JSON.parse(JSON.stringify(s.serialize()));
+  const w2 = new World(), s2 = new Sim(w2); s2.restore(d);
+  const g2 = [...w2.buildings.values()].find(b => b.id === g.id), h2 = [...w2.buildings.values()].find(b => b.id === h.id);
+  check(g2.fish === 33 && g2.meat === 22 && h2.tea === 7 && h2.eduUntil > s2.t, '粮仓的鱼肉、民居的茶与教化随存档保存');
+  // 模拟旧存档：去掉所有新字段
+  const old = JSON.parse(JSON.stringify(d));
+  for (const b of old.buildings) {
+    for (const k of ['fish', 'meat', 'tea', 'lacquer', 'eduUntil', 'operaUntil', 'sap']) delete b[k];
+    if (b.stock) { delete b.stock.fish; delete b.stock.meat; delete b.stock.tea; delete b.stock.lacquer; }
+    if (b.goods) { delete b.goods.tea; delete b.goods.lacquer; }
+  }
+  for (const k of ['fish', 'meat', 'tea', 'lacquer', 'sap']) delete old.trade[k];
+  const w3 = new World(), s3 = new Sim(w3); s3.restore(old);
+  let nan = false;
+  run(s3, 2);
+  for (const b of w3.buildings.values()) for (const v of [b.fish, b.tea, b.stock?.tea, b.goods?.lacquer]) if (v !== undefined && !Number.isFinite(v)) nan = true;
+  check(!nan && Number.isFinite(s3.money) && s3.trade.tea, '旧存档读入后新货物补成 0，继续运行两个月无异常');
+}
+
+console.log(`\n${pass} 项通过，${fail} 项未通过`);
+process.exit(fail ? 1 : 0);

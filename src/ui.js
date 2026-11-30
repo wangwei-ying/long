@@ -1,5 +1,5 @@
 // 界面：顶栏数据、工具栏、建筑详情、目标、消息
-import { BUILDINGS, FENGSHUI, WX_OF, HOUSE_LEVELS, STAGES, FENGSHUI_L3, TRADE, DEADLINE_YEARS } from './config.js';
+import { MAX_LEVEL, ALL_GOODS, GOOD_NAME, SIDE_FOODS, SIDE_TAX, WANT_FROM, FENGSHUI_L6, FENGSHUI_L7, BUILDINGS, FENGSHUI, WX_OF, HOUSE_LEVELS, STAGES, FENGSHUI_L3, TRADE, DEADLINE_YEARS } from './config.js';
 import { flowLinks, CHAINS } from './flow.js';
 import { describeWx } from './fsview.js';
 
@@ -11,20 +11,22 @@ const TOOL_SVG = {
 };
 // 营造栏：常用工具直接摆出，建筑按类收进分类徽章，点开后向上展开
 const CATS = [
-  { id: 'live', name: '居住', tools: ['house', 'well', 'garden'] },
-  { id: 'food', name: '农商', tools: ['farm', 'granary', 'market', 'tradepost'] },
-  { id: 'craft', name: '工坊', tools: ['mulberry', 'silk', 'kiln', 'warehouse'] },
-  { id: 'rite', name: '礼乐', tools: ['temple', 'teahouse'] },
+  { id: 'live', name: '居住', tools: ['house', 'well'] },
+  { id: 'food', name: '农商', tools: ['farm', 'granary', 'market', 'tradepost', 'fishery', 'pasture'] },
+  { id: 'craft', name: '工坊', tools: ['mulberry', 'silk', 'kiln', 'warehouse', 'teagarden', 'grove', 'lacquer'] },
+  { id: 'rite', name: '礼乐', tools: ['temple', 'teahouse', 'academy', 'opera'] },
+  { id: 'deco', name: '装饰', tools: ['garden', 'pond', 'bamboo', 'rockery', 'lions', 'archway', 'pagoda'] },
   { id: 'guard', name: '防灾', tools: ['firehouse', 'repair', 'levee'] },
 ];
 const DIRECT = ['select', 'road', 'clear'];
 const PORTRAITS = [['house', 'house', 3], ['well', 'well', 0], ['garden', 'garden', 0], ['farm', 'farm', 0], ['granary', 'granary', 0], ['market', 'market', 0], ['tradepost', 'tradepost', 0],
   ['mulberry', 'mulberry', 0], ['silk', 'silk', 0], ['kiln', 'kiln', 0], ['warehouse', 'warehouse', 0], ['temple', 'temple', 0], ['teahouse', 'teahouse', 0],
-  ['firehouse', 'firehouse', 0], ['repair', 'repair', 0], ['levee', 'levee', 0]];
+  ['firehouse', 'firehouse', 0], ['repair', 'repair', 0], ['levee', 'levee', 0],
+  ...['fishery', 'pasture', 'teagarden', 'grove', 'lacquer', 'academy', 'opera', 'pond', 'bamboo', 'rockery', 'lions', 'archway', 'pagoda'].map(t => [t, t, 0])];
 const QUALITY = { auto: ['自', '自动'], high: ['高', '高'], mid: ['中', '中'], low: ['低', '低'] };
 const PAINT = { oil: ['油', '油画'], ink: ['墨', '国画'], plain: ['实', '写实'] };
 
-const GOODS = [['food', '粮食', 20], ['pottery', '陶器', 10], ['silk', '丝绸', 10], ['cocoon', '蚕茧', 10]];
+const GOODS = ALL_GOODS.map(g => [g, GOOD_NAME[g], g === 'food' ? 20 : 10]);
 
 const $ = s => document.querySelector(s);
 
@@ -296,7 +298,7 @@ export class UI {
     const s = this.sim, tp = [...this.world.buildings.values()].find(b => b.type === 'tradepost');
     const head = !tp ? '<p>还没有商栈：先在官道附近建一座「商栈」，商队才会来。</p>'
       : tp.staff <= 0 ? '<p>商栈没有工人，商队不会来。</p>'
-      : `<p>下一支商队：${s.nextCaravan != null ? `${Math.max(0, s.nextCaravan - Math.floor(s.t))} 个月后` : '下个月'}。每队每种货最多买卖：粮 ${TRADE.cap.food}、其他 ${TRADE.cap.pottery}～${TRADE.cap.cocoon}。</p>`;
+      : `<p>下一支商队：${s.nextCaravan != null ? `${Math.max(0, s.nextCaravan - Math.floor(s.t))} 个月后` : '下个月'}。每队每种货最多买卖：粮 ${TRADE.cap.food}、漆器 ${TRADE.cap.lacquer}、其他 ${TRADE.cap.tea}～${TRADE.cap.cocoon}。</p>`;
     const rows = GOODS.map(([g, name, step]) => {
       const set = s.trade[g];
       const keepLabel = set.mode === 'import' ? '补足到' : '至少留';
@@ -330,10 +332,13 @@ export class UI {
     const row = (key, path, nums, bad) => `<div class="chainrow ${bad ? 'bad' : ''}"><span class="cdot" style="background:#${CHAINS[key].color.toString(16).padStart(6, '0')}"></span><span class="path">${path}</span><div class="nums">${nums}</div></div>`;
     const filter = this.game.renderer.flow.filter;
     $('#flow-body').innerHTML = `
-      <div class="tctl" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:4px">${[['all', '全部'], ['food', '粮'], ['silk', '丝'], ['pottery', '陶'], ['trade', '商'], ['service', '集市→民居']].map(([k, t]) => `<button class="mini" data-f="${k}" aria-pressed="${filter === k}">${t}</button>`).join('')}</div>
+      <div class="tctl" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:4px">${[['all', '全部'], ['food', '粮'], ['side', '鱼肉'], ['silk', '丝'], ['pottery', '陶'], ['tea', '茶'], ['lacquer', '漆'], ['trade', '商'], ['service', '集市→民居']].map(([k, t]) => `<button class="mini" data-f="${k}" aria-pressed="${filter === k}">${t}</button>`).join('')}</div>
       ${row('food', `农田 ${n('farm')} → 粮仓 ${n('granary')} → 集市 ${n('market')} → 民居`, `粮食 月产 ${f(A.prod.food)} · 月耗 ${f(A.cons.food)} · 存 ${s.stockOf('food')}${hungry ? ` · ${hungry} 户缺粮` : ''}`, A.prod.food < A.cons.food || hungry > 2)}
       ${row('silk', `桑园 ${n('mulberry')} → 丝坊 ${n('silk')} → 货栈 ${n('warehouse')} → 集市`, `蚕茧 月产 ${f(A.prod.cocoon)} / 用 ${f(A.cons.cocoon)} · 丝绸 月产 ${f(A.prod.silk)} / 耗 ${f(A.cons.silk)}`, A.prod.silk < A.cons.silk)}
       ${row('pottery', `陶窑 ${n('kiln')} → 货栈 ${n('warehouse')} → 集市`, `陶器 月产 ${f(A.prod.pottery)} · 月耗 ${f(A.cons.pottery)} · 存 ${s.stockOf('pottery')}`, A.prod.pottery < A.cons.pottery)}
+      ${row('side', `渔坊 ${n('fishery')} · 牧场 ${n('pasture')} → 粮仓 → 集市 → 宅院以上`, `鱼 月产 ${f(A.prod.fish)} / 耗 ${f(A.cons.fish)} · 肉 月产 ${f(A.prod.meat)} / 耗 ${f(A.cons.meat)}`, A.prod.fish + A.prod.meat < A.cons.fish + A.cons.meat)}
+      ${row('tea', `茶园 ${n('teagarden')} → 货栈 → 集市 → 大宅以上`, `茶叶 月产 ${f(A.prod.tea)} · 月耗 ${f(A.cons.tea)} · 存 ${s.stockOf('tea')}`, A.prod.tea < A.cons.tea)}
+      ${row('lacquer', `漆林 ${n('grove')} → 漆坊 ${n('lacquer')} → 货栈 → 集市`, `生漆 月产 ${f(A.prod.sap)} / 用 ${f(A.cons.sap)} · 漆器 月产 ${f(A.prod.lacquer)} / 耗 ${f(A.cons.lacquer)}`, A.prod.lacquer < A.cons.lacquer)}
       ${row('trade', `官道 → 商栈 ${n('tradepost')} → 仓库`, `商队累计收入 ${s.record.tradeIncome} 文 · 支出 ${s.record.tradeCost} 文`, false)}
       ${probs ? `<p style="margin-top:8px;color:var(--paper)">卡住的环节（地图上标红闪烁）</p><ul class="problems">${probs}</ul>` : '<p>各条链都在运转。</p>'}`;
     $('#flow-body').querySelectorAll('button[data-f]').forEach(btn => btn.addEventListener('click', () => {
@@ -355,13 +360,14 @@ export class UI {
     const f = n => Math.round(n).toLocaleString('zh-CN');
     const net = L.tax + L.commerce + (L.tradeIn || 0) - (L.tradeOut || 0) - L.wages - L.upkeep;
     const sign = n => `<span class="${n >= 0 ? 'pos' : 'neg'}">${n >= 0 ? '+' : '−'}${f(Math.abs(n))}</span>`;
-    const goods = [['food', '粮食'], ['cocoon', '蚕茧'], ['pottery', '陶器'], ['silk', '丝绸']];
+    const goods = ALL_GOODS.map(g => [g, GOOD_NAME[g]]).filter(([k]) => ['food', 'pottery', 'silk', 'cocoon'].includes(k) || A.prod[k] || A.cons[k] || s.stockOf(k));
     const gRows = goods.map(([k, name]) => {
       const bal = A.prod[k] - A.cons[k];
       return `<tr><td>${name}</td><td>${f(A.prod[k])}</td><td>${f(A.cons[k])}</td><td>${sign(bal)}</td><td>${f(s.stockOf(k))}</td></tr>`;
     }).join('');
     // 劳力按行业
-    const cats = [['粮食', ['farm', 'granary']], ['集市', ['market']], ['手工', ['mulberry', 'silk', 'kiln', 'warehouse']], ['祠庙茶楼', ['temple', 'teahouse']]];
+    const cats = [['粮食', ['farm', 'granary']], ['集市', ['market']], ['祠庙', ['temple']], ['手工', ['mulberry', 'silk', 'kiln', 'warehouse']], ['茶楼', ['teahouse']],
+      ['鱼肉', ['fishery', 'pasture']], ['茶漆', ['teagarden', 'grove', 'lacquer']], ['书院戏楼', ['academy', 'opera']], ['防灾', ['firehouse', 'repair']]];
     const lab = cats.map(([name, types]) => {
       let have = 0, need = 0;
       for (const b of this.world.buildings.values()) if (types.includes(b.type)) { have += b.staff || 0; need += b.need || 0; }
@@ -384,12 +390,12 @@ export class UI {
       <table>
         <tr><th>货物</th><th>产</th><th>耗</th><th>盈亏</th><th>库存</th></tr>${gRows}
       </table>
-      <p class="note">“耗”是百姓用掉的，蚕茧是丝坊用掉的。盈亏为负时，库存会越来越少。</p>
+      <p class="note">“耗”是百姓用掉的，蚕茧、生漆是作坊用掉的。盈亏为负时，库存会越来越少。新货物开始生产后才列出。</p>
       <h3>劳力</h3>
       <table>
         <tr><th>行业</th><th>在岗</th><th>需要</th><th></th></tr>${lab}
       </table>
-      <p class="note">可出工 ${s.workforce} 人 · 在岗 ${s.employed} · 闲置 ${s.idle}。茅屋瓦舍出工多，府邸大宅出工少；人不够时先保粮食，再到集市、作坊、祠庙茶楼。</p>`;
+      <p class="note">可出工 ${s.workforce} 人 · 在岗 ${s.employed} · 闲置 ${s.idle}。茅屋瓦舍出工多，大宅园第世家出工少；人不够时先保粮食、防火、集市、祠庙，再到作坊、茶楼，最后才是鱼肉茶漆和书院戏楼。</p>`;
   }
 
   renderGoals() {
@@ -434,7 +440,7 @@ export class UI {
     if (b.type === 'house') {
       const L = HOUSE_LEVELS[b.level];
       title = L.name;
-      sub = ['划定的宅地，等候移民', '简陋茅屋', '粉墙瓦舍', '体面宅院', '两层楼的府邸', '有园有池的大宅'][b.level];
+      sub = ['划定的宅地，等候移民', '简陋茅屋', '粉墙瓦舍', '体面宅院', '两层楼的府邸', '有园有池的大宅', '亭台池馆的园第', '石狮把门、重檐金脊的世家'][b.level];
       row('居民', `${b.pop} / ${b.level ? L.cap : 6}`);
       if (b.incoming) row('正在迁入', `${b.incoming} 人`);
       row('存粮', `${Math.floor(b.food)}`, b.food > 0 ? 'ok' : 'bad');
@@ -444,14 +450,25 @@ export class UI {
         row('陶器', `${Math.floor(b.pottery)}`, b.pottery > 0 ? 'ok' : 'bad');
         row('娱乐', b.fun ? '已满足' : '无', b.fun ? 'ok' : 'bad');
       }
+      if (b.level >= WANT_FROM.fish) {
+        const side = SIDE_FOODS.filter(f => b[f] > 0);
+        row('副食', side.length ? side.map(f => `${GOOD_NAME[f]} ${Math.floor(b[f])}`).join(' · ') : '无', side.length ? 'ok' : b.level >= 5 ? 'bad' : '');
+      }
       if (b.level >= 4) row('丝绸', `${Math.floor(b.silk)}`, b.silk > 0 ? 'ok' : 'bad');
+      if (b.level >= 5) {
+        row('茶叶', `${Math.floor(b.tea)}`, b.tea > 0 ? 'ok' : 'bad');
+        row('漆器', `${Math.floor(b.lacquer)}`, b.lacquer > 0 ? 'ok' : 'bad');
+        row('教化', b.edu ? '已满足' : '无', b.edu ? 'ok' : 'bad');
+      }
+      if (b.level >= 6) row('看戏', b.opera ? '已满足' : '无', b.opera ? 'ok' : 'bad');
       const tot = b.fs ?? fs, wx = b.wxInfo;
       row('风水', `${tot.toFixed(1)}（形势 ${fs.toFixed(1)} · 五行 ${wx ? (wx.delta >= 0 ? '+' : '') + wx.delta : 0}）`, tot >= FENGSHUI_L3 ? 'ok' : tot < 0 ? 'bad' : '');
       if (wx) row('五行', describeWx(wx), wx.delta > 0 ? 'ok' : wx.delta < 0 ? 'bad' : '');
-      row('每月赋税', `${Math.round(b.pop * L.tax)} 文`);
+      const sideN = b.level >= WANT_FROM.fish ? SIDE_FOODS.filter(f => b[f] > 0).length : 0;
+      row('每月赋税', `${Math.round(b.pop * L.tax * (1 + SIDE_TAX * sideN))} 文${sideN ? `（副食 +${Math.round(SIDE_TAX * sideN * 100)}%）` : ''}`);
       const needs = this.sim.houseNeeds(b);
-      if (b.level < 5 && needs.length) rows.push(`<div class="needs"><span>升级所需</span><ul>${needs.map(n => `<li>${n}</li>`).join('')}</ul></div>`);
-      if (b.level === 5) rows.push(`<div class="needs ok">已达最高等级</div>`);
+      if (b.level < MAX_LEVEL && needs.length) rows.push(`<div class="needs"><span>升级所需</span><ul>${needs.map(n => `<li>${n}</li>`).join('')}</ul></div>`);
+      if (b.level === MAX_LEVEL) rows.push(`<div class="needs ok">已达最高等级</div>`);
     } else if (b.type === 'ruin') {
       sub = d.desc;
       row('原址大小', `${b.size}×${b.size}`);
@@ -460,13 +477,14 @@ export class UI {
       if (d.workers) row('在岗', `${b.staff || 0} / ${d.workers} 人`, (b.staff || 0) >= d.workers ? 'ok' : 'bad');
       if (d.workers && (b.staff || 0) < d.workers) rows.push(`<div class="needs"><span>${b.staff ? '人手不足，产出按在岗比例打折' : '没有工人：城里可出工的人不够，或被优先级更高的作坊分走'}</span></div>`);
       if (b.status) row('状态', b.status);
-      if (b.type === 'farm') row('长势', `${Math.round((b.growth || 0) * 100)}%`);
-      if (b.type === 'granary') row('存粮', `${Math.floor(b.food)} / ${d.capacity}`);
-      if (b.type === 'market') { row('粮食', `${Math.floor(b.stock.food)}`); row('陶器', `${Math.floor(b.stock.pottery)}`); row('丝绸', `${Math.floor(b.stock.silk)}`); }
-      if (b.type === 'mulberry') row('长势', `${Math.round((b.growth || 0) * 100)}%`);
+      if (['farm', 'mulberry', 'fishery', 'pasture', 'teagarden', 'grove'].includes(b.type)) row({ farm: '长势', mulberry: '长势', fishery: '渔获', pasture: '出栏', teagarden: '采制', grove: '割漆' }[b.type], `${Math.round((b.growth || 0) * 100)}%`);
+      if (b.type === 'granary') { row('粮食', `${Math.floor(b.food)}`); if (b.fish + b.meat > 0) row('鱼 · 肉', `${Math.floor(b.fish)} · ${Math.floor(b.meat)}`); row('容量', `${Math.floor(b.food + b.fish + b.meat)} / ${d.capacity}`); }
+      if (b.type === 'market') for (const [g, v] of Object.entries(b.stock)) if (g === 'food' || v >= 1) row(GOOD_NAME[g], `${Math.floor(v)}`);
+      if (b.type === 'lacquer') { row('生漆', `${Math.floor(b.sap)}`); row('髹漆进度', `${Math.round(b.prog * 100)}%`); row('待运漆器', `${Math.floor(b.out)}`); }
+      if (d.deco) row('风水', `周边 ${FENGSHUI[b.type][1]} 格 +${FENGSHUI[b.type][0]}（越近越多）· 五行属${'木火土金水'[WX_OF[b.type]]}`);
       if (b.type === 'silk') { row('蚕茧', `${Math.floor(b.cocoon)}`); row('织造进度', `${Math.round(b.prog * 100)}%`); row('待运丝绸', `${Math.floor(b.out)}`); }
       if (b.type === 'kiln') { row('烧制进度', `${Math.round(b.prog * 100)}%`); row('待运陶器', `${Math.floor(b.out)}`); }
-      if (b.type === 'warehouse') { row('陶器', `${Math.floor(b.goods.pottery)}`); row('丝绸', `${Math.floor(b.goods.silk)}`); row('容量', `${Math.floor(b.goods.pottery + b.goods.silk)} / ${d.capacity}`); }
+      if (b.type === 'warehouse') { for (const [g, v] of Object.entries(b.goods)) if (g === 'pottery' || g === 'silk' || v >= 1) row(GOOD_NAME[g], `${Math.floor(v)}`); row('容量', `${Math.floor(Object.values(b.goods).reduce((a, c) => a + c, 0))} / ${d.capacity}`); }
       row('风水', fs.toFixed(1));
     }
     if (b.type !== 'ruin') {

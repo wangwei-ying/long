@@ -230,7 +230,7 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
 .fly h4::before { content: ""; width: 7px; height: 7px; background: var(--cinnabar); transform: rotate(45deg); }
 .fly h4::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, rgba(36, 52, 78, .4), transparent); }
 .fly h4 small { font: 12px var(--font-body); letter-spacing: 0; color: var(--muted); order: 2; }
-.fly .cards { display: flex; gap: 12px; }
+.fly .cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px 10px; width: max-content; max-width: min(660px, calc(100vw - 60px)); }
 @keyframes flyin { from { opacity: 0; transform: translateX(-50%) translateY(8px); } }
 .fly .tool { position: relative; width: 76px; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 0; border: 0; background: none; cursor: pointer; }
 .fly .tool .portrait { width: 64px; height: 64px; box-shadow: 0 0 0 1px rgba(36, 52, 78, .35), 0 0 0 3px #f1e9d6, 0 0 0 4px rgba(36, 52, 78, .3), 0 3px 8px rgba(30, 30, 30, .25); transition: transform .15s, box-shadow .15s; }
@@ -498,12 +498,12 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
       <h3>货物</h3>
       <div class="chain"><b>桑园</b>→ 蚕茧 →<b>丝坊</b>→ 丝绸 →<b>货栈</b>←<b>陶窑</b>（河边）</div>
       <h3>民居升级</h3>
-      <div class="chain"><b>茅屋</b>水 + 粮 →<b>瓦舍</b>祭祀 + 风水 2.5 →<b>宅院</b>陶器 + 茶楼 + 风水 3.5 →<b>府邸</b>丝绸 + 风水 4.5 →<b>大宅</b></div>
+      <div class="chain"><b>茅屋</b>水 + 粮 →<b>瓦舍</b>祭祀 + 风水 2.5 →<b>宅院</b>陶器 + 茶楼 + 风水 3.5 →<b>府邸</b>丝绸 + 风水 4.5 →<b>大宅</b>茶 + 漆器 + 书院 + 副食 + 风水 5.5 →<b>园第</b>鱼肉俱全 + 戏楼 + 风水 6.5 →<b>世家</b></div>
       <p style="margin-top:8px;color:var(--muted);font-size:13px">风水：靠山临水、园林、祠庙为吉；粮仓、集市、农田为凶。放置民居时会自动显示风水图。</p>
       <h3>灾害与商队</h3>
       <p style="color:var(--muted);font-size:13px">房屋会积累火险、年久失修：建水龙局（巡更、救火）和营缮所（修缮）。每逢汛年，四月预告、六月河边三格被淹，沿河筑堤可保护周围三格。建商栈后，商队每三个月从西边官道来一次，在「商队」面板设定出口和进口。</p>
       <h3>关卡</h3>
-      <p style="color:var(--muted);font-size:13px">三个阶段：营城之志 → 兴业之志 → 繁华之志，须在第十二年腊月前全部完成。国库亏空超过 1000 文连续 4 个月会被革职。</p>
+      <p style="color:var(--muted);font-size:13px">四个阶段：营城之志 → 兴业之志 → 繁华之志 → 鼎盛之志，须在第十二年腊月前全部完成。国库亏空超过 1000 文连续 4 个月会被革职。</p>
       <h3>操作</h3>
       <div class="keys">
         <kbd>左键</kbd><span>建造；道路、民居、拆除可按住拖动</span>
@@ -546,8 +546,10 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
       </section>
       <section id="h-house" class="hsec" hidden>
         <p>「宅院、府邸、大宅」都不是按钮，而是「民居」一步步升上去的：</p>
-        <div class="chain"><b>宅地</b>移民入住 →<b>茅屋</b>水 + 粮 →<b>瓦舍</b>祭祀 + 风水 2.5 →<b>宅院</b>陶器 + 茶楼 + 风水 3.5 →<b>府邸</b>丝绸 + 风水 4.5 →<b>大宅</b></div>
-        <p>水：水井覆盖半径 3 格，紧挨河的也算。粮、陶器、丝绸：集市的货郎沿街送到两格内的人家。祭祀：祠庙的祭司沿街巡游。娱乐：茶楼的说书人巡游。</p>
+        <div class="chain"><b>宅地</b>移民入住 →<b>茅屋</b>水 + 粮 →<b>瓦舍</b>祭祀 + 风水 2.5 →<b>宅院</b>陶器 + 茶楼 + 风水 3.5 →<b>府邸</b>丝绸 + 风水 4.5 →<b>大宅</b>茶 + 漆器 + 书院 + 副食 + 风水 5.5 →<b>园第</b>鱼肉俱全 + 戏楼 + 风水 6.5 →<b>世家</b></div>
+        <p>水：水井覆盖半径 3 格，紧挨河的也算。粮、副食、陶器、丝绸、茶、漆器：集市的货郎沿街送到两格内的人家。祭祀、娱乐、教化、看戏：祠庙、茶楼、书院、戏楼的人沿街巡游。</p>
+        <p><b>副食</b>：宅院以上的人家会买鱼、肉。每有一种副食，这户少吃一些粮、赋税多一成半。园第要至少一种，世家要鱼肉俱全。</p>
+        <p><b>劳力</b>：大宅、园第、世家出工很少，城里要留一片茅屋瓦舍住工匠，否则作坊没人干活。</p>
         <p>点一座民居，面板最下面的「升级所需」会逐条列出还差什么。点左上角的目标，会高亮还差条件的人家。</p>
       </section>
       <section id="h-fs" class="hsec" hidden>
@@ -560,9 +562,13 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
           <tr><td>祠庙</td><td>+1.4</td><td>4 格</td><td>丝坊</td><td>−0.3</td><td>1 格</td></tr>
           <tr><td>茶楼</td><td>+1.0</td><td>3 格</td><td>道路（每格）</td><td>−0.1</td><td>1 格</td></tr>
           <tr><td>树（合计至多 +2）</td><td>+0.4</td><td>2 格</td><td></td><td></td><td></td></tr>
-          <tr><td>宅院 / 府邸 / 大宅</td><td>+0.4～1.1</td><td>2～3 格</td><td></td><td></td><td></td></tr>
+          <tr><td>宅院 / 府邸 / 大宅</td><td>+0.4～1.1</td><td>2～3 格</td><td>牧场</td><td>−1.4</td><td>3 格</td></tr>
+          <tr><td>园第 / 世家</td><td>+1.5～1.9</td><td>3 格</td><td>漆坊、渔坊</td><td>−0.9 / −0.4</td><td>2 格</td></tr>
+          <tr><td>书院 / 戏楼</td><td>+1.8 / +1.4</td><td>4 / 3 格</td><td></td><td></td><td></td></tr>
+          <tr><td>装饰：池塘 · 竹林 · 假山 · 石狮</td><td>+1.8 · 0.8 · 1.2 · 0.9</td><td>2～3 格</td><td></td><td></td><td></td></tr>
+          <tr><td>装饰：牌坊 · 宝塔</td><td>+2.2 · +3.5</td><td>4 · 7 格</td><td></td><td></td><td></td></tr>
         </table>
-        <p>门槛：宅院 2.5、府邸 3.5、大宅 4.5。最省钱的办法是在两排民居之间的空行里种园林；粮仓、陶窑、货栈放远一点。</p>
+        <p>门槛：宅院 2.5、府邸 3.5、大宅 4.5、园第 5.5、世家 6.5。装饰各属一种五行（池塘水、竹林木、假山牌坊土、石狮金、宝塔火），可以挑能「生」这户坐向的那种。最省钱的办法是在两排民居之间的空行里种园林；粮仓、陶窑、货栈放远一点。</p>
       </section>
       <section id="h-wx" class="hsec" hidden>
         <p>每户民居朝向道路，坐向定它的五行：<b>朝南属火、朝东属木、朝西属金、朝北属水</b>。周边主导的五行与它的关系决定加减：</p>
@@ -573,12 +579,14 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
           <kbd>克它</kbd><span>−1.0（如水克火：朝南的宅子紧挨河、井）</span>
         </div>
         <p>相生：木 → 火 → 土 → 金 → 水 → 木。相克：木克土、土克水、水克火、火克金、金克木。</p>
-        <p>周边五行来源：<span class="wxdot" style="--c:#3f8f5a"></span>木 树、园林、农田、桑园、丝坊　<span class="wxdot" style="--c:#c8402e"></span>火 陶窑、茶楼、祠庙　<span class="wxdot" style="--c:#d4a83a"></span>土 山、粮仓、河堤、营缮所　<span class="wxdot" style="--c:#e6e2d6"></span>金 集市、货栈、商栈　<span class="wxdot" style="--c:#24324a"></span>水 河、水井、水龙局。</p>
+        <p>周边五行来源：<span class="wxdot" style="--c:#3f8f5a"></span>木 树、园林、竹林、农田、桑园、丝坊、茶园、漆林、书院　<span class="wxdot" style="--c:#c8402e"></span>火 陶窑、茶楼、祠庙、漆坊、戏楼、宝塔　<span class="wxdot" style="--c:#d4a83a"></span>土 山、粮仓、河堤、营缮所、牧场、假山、牌坊　<span class="wxdot" style="--c:#e6e2d6"></span>金 集市、货栈、商栈、石狮　<span class="wxdot" style="--c:#24324a"></span>水 河、水井、水龙局、渔坊、池塘。</p>
         <p>小地图旁的五点徽章「五行」按五色显示每处的主导五行；点一户民居可看到它的坐向与生克。</p>
       </section>
       <section id="h-chain" class="hsec" hidden>
         <div class="chain"><b>农田</b>推车 →<b>粮仓</b>挑夫 →<b>集市</b>货郎 →<b>民居</b></div>
         <div class="chain" style="margin-top:6px"><b>桑园</b>蚕茧 →<b>丝坊</b>丝绸 →<b>货栈</b>←<b>陶窑</b>（河边四格内）</div>
+        <div class="chain" style="margin-top:6px"><b>渔坊</b>（紧挨河岸）·<b>牧场</b> 鱼、肉 →<b>粮仓</b>→<b>集市</b></div>
+        <div class="chain" style="margin-top:6px"><b>茶园</b>（山脚四格内）茶叶 →<b>货栈</b>←<b>漆坊</b>← 生漆 ←<b>漆林</b></div>
         <p>每座作坊要有工人：茅屋瓦舍出工多，府邸大宅出工少；人不够时先保粮食。右侧「账簿」看收支与产销，「流向」（G）看货物去向，红色闪烁处就是卡住的环节。</p>
       </section>
       <section id="h-risk" class="hsec" hidden>
@@ -588,7 +596,7 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
         <p><b>商队</b>：建<b>商栈</b>后，商队每三个月从西边官道来；在「商队」面板设定每种货出口（至少留多少）或进口（补足到多少）。</p>
       </section>
       <section id="h-level" class="hsec" hidden>
-        <p>三个阶段：营城之志 → 兴业之志 → 繁华之志，须在第十二年腊月前全部完成。国库亏空超过 1000 文连续 4 个月会被革职。</p>
+        <p>四个阶段：营城之志 → 兴业之志 → 繁华之志 → 鼎盛之志，须在第十二年腊月前全部完成。国库亏空超过 1000 文连续 4 个月会被革职。</p>
         <p>每月自动存档到本浏览器，右侧「存档」可手动存。换电脑、清除浏览器数据会丢失存档。</p>
       </section>
       <button class="primary" id="help-close">知 道 了</button>

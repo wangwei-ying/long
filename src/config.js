@@ -14,7 +14,7 @@ export const BUILDINGS = {
   road:    { name: '道路', glyph: '路', cost: 4, size: 1, key: '1', drag: 'line',
              desc: '按住拖动铺路。步行者只沿道路行走，道路须与西侧官道相连。' },
   house:   { name: '民居', glyph: '宅', cost: 12, size: 1, key: '2', drag: 'area',
-             desc: '划出宅地，须在道路两格内。移民入住成茅屋 →（水、粮）瓦舍 →（祭祀、风水 2.5）宅院 →（陶器、茶楼、风水 3.5）府邸 →（丝绸、风水 4.5）大宅。宅子朝向道路，坐向决定它的五行。' },
+             desc: '划出宅地，须在道路两格内。移民入住成茅屋 →（水、粮）瓦舍 →（祭祀、风水 2.5）宅院 →（陶器、茶楼、风水 3.5）府邸 →（丝绸、风水 4.5）大宅 →（茶、漆器、书院、副食、风水 5.5）园第 →（鱼肉俱全、戏楼、风水 6.5）世家。' },
   well:    { name: '水井', glyph: '井', cost: 30, size: 1, key: '3', radius: 3,
              desc: '为半径 3 格内的民居供水。紧邻河流的民居也能取水。' },
   farm:    { name: '农田', glyph: '田', cost: 60, size: 3, key: '4', workers: 6,
@@ -41,6 +41,26 @@ export const BUILDINGS = {
              desc: '匠人沿街修缮两格内的房屋，防止年久失修倒塌。' },
   levee:   { name: '河堤', glyph: '堤', cost: 30, size: 1, nearWater: 1, drag: 'line',
              desc: '筑在河岸边（一格内），汛期保护周围三格不被淹。可拖动连续修筑。' },
+  fishery: { name: '渔坊', glyph: '渔', cost: 70, size: 2, workers: 3, nearWater: 1,
+             desc: '撒网捕鱼，晒成鱼干送往粮仓。须紧挨河岸。有鱼吃的人家少吃粮、多交税。' },
+  pasture: { name: '牧场', glyph: '牧', cost: 80, size: 2, workers: 4,
+             desc: '圈养猪羊，出栏的肉送往粮仓。气味大，降低周边风水。' },
+  teagarden: { name: '茶园', glyph: '茗', cost: 70, size: 2, workers: 4, nearMountain: 4,
+             desc: '山坡上种茶采茶，制成茶叶送往货栈。须建在山脚四格内。园第要喝茶。' },
+  grove:   { name: '漆林', glyph: '漆', cost: 60, size: 2, workers: 3,
+             desc: '割漆树取生漆，由推车送往漆坊。' },
+  lacquer: { name: '漆坊', glyph: '器', cost: 120, size: 2, workers: 5,
+             desc: '把生漆髹在木胎上，制成漆器送往货栈。园第要用漆器。漆易燃，火险高。' },
+  academy: { name: '书院', glyph: '书', cost: 180, size: 2, workers: 3,
+             desc: '塾师沿街讲学，为两格内的人家带来教化。园第的条件之一。' },
+  opera:   { name: '戏楼', glyph: '戏', cost: 220, size: 2, workers: 5,
+             desc: '戏班沿街演出，世家的条件之一。' },
+  pond:    { name: '池塘', glyph: '池', cost: 40, size: 1, deco: true, desc: '荷塘一方，提升周边风水。五行属水。' },
+  bamboo:  { name: '竹林', glyph: '竹', cost: 20, size: 1, deco: true, desc: '一丛修竹，小幅提升风水。五行属木。' },
+  rockery: { name: '假山', glyph: '石', cost: 45, size: 1, deco: true, desc: '湖石叠山，提升周边风水。五行属土。' },
+  lions:   { name: '石狮', glyph: '狮', cost: 60, size: 1, deco: true, desc: '一对石狮镇宅，提升风水。五行属金。' },
+  archway: { name: '牌坊', glyph: '坊', cost: 120, size: 1, deco: true, desc: '石牌坊，旌表门第，大幅提升周边风水。五行属土。' },
+  pagoda:  { name: '宝塔', glyph: '塔', cost: 400, size: 2, deco: true, desc: '七级浮屠，镇一方风水，影响范围很大。五行属火。' },
   ruin:    { name: '废墟', glyph: '墟', cost: 0, size: 1, desc: '火烧、水淹或年久倒塌留下的废墟，用「拆除」清理。' },
   temple:  { name: '祠庙', glyph: '庙', cost: 150, size: 2, key: '7', workers: 3,
              desc: '祭司沿街巡游，满足两格内百姓的信仰，也能改善周边风水。' },
@@ -50,7 +70,8 @@ export const BUILDINGS = {
              desc: '拖动框选，拆除建筑、道路或伐树。官道不可拆。' },
 };
 export const TOOL_ORDER = ['select', 'road', 'house', 'well', 'farm', 'granary', 'market', 'temple', 'garden', 'clear',
-  'mulberry', 'silk', 'kiln', 'warehouse', 'teahouse', 'tradepost', 'firehouse', 'repair', 'levee'];
+  'mulberry', 'silk', 'kiln', 'warehouse', 'teahouse', 'tradepost', 'firehouse', 'repair', 'levee',
+  'fishery', 'pasture', 'teagarden', 'grove', 'lacquer', 'academy', 'opera', 'pond', 'bamboo', 'rockery', 'lions', 'archway', 'pagoda'];
 // 工具栏分组（分隔线位置）
 export const TOOL_GROUPS = [['select', 'road', 'clear'], ['house', 'well', 'garden'], ['farm', 'granary', 'market', 'tradepost'], ['mulberry', 'silk', 'kiln', 'warehouse'], ['temple', 'teahouse'], ['firehouse', 'repair', 'levee']];
 
@@ -61,16 +82,33 @@ export const HOUSE_LEVELS = [
   { name: '宅院', cap: 20, tax: 0.5 },
   { name: '府邸', cap: 28, tax: 0.75 },
   { name: '大宅', cap: 36, tax: 1.1 },
+  { name: '园第', cap: 44, tax: 1.5 },
+  { name: '世家', cap: 52, tax: 2.0 },
 ];
-export const FENGSHUI_L4 = 3.5, FENGSHUI_L5 = 4.5;
+export const MAX_LEVEL = HOUSE_LEVELS.length - 1;
+export const FENGSHUI_L4 = 3.5, FENGSHUI_L5 = 4.5, FENGSHUI_L6 = 5.5, FENGSHUI_L7 = 6.5;
 // 各级民居出工比例：寒门出工多，富户出工少
-export const WORK_SHARE = [0, 0.5, 0.5, 0.42, 0.3, 0.2];
+export const WORK_SHARE = [0, 0.5, 0.5, 0.42, 0.3, 0.2, 0.16, 0.12];
 // 劳力分配优先级（数字小的先分到人）
-export const LABOR_PRIORITY = { farm: 0, granary: 0, firehouse: 1, market: 1, repair: 2, mulberry: 2, silk: 2, kiln: 2, warehouse: 2, tradepost: 2, temple: 3, teahouse: 3 };
+// 基础需求（粮、防火、集市、祭祀）先分到人，奢侈品作坊与书院戏楼最后
+export const LABOR_PRIORITY = { farm: 0, granary: 0, firehouse: 1, market: 1, temple: 1, repair: 2, teahouse: 2, mulberry: 2, silk: 2, kiln: 2, warehouse: 2, tradepost: 2,
+  fishery: 3, pasture: 3, teagarden: 3, grove: 3, lacquer: 3, academy: 3, opera: 3 };
+
+// ---------- 货物 ----------
+// 主食（粟）与副食（鱼、肉）存粮仓；陶器、丝绸、茶叶、漆器存货栈；蚕茧、生漆是半成品，直接送作坊
+export const FOODS = ['food', 'fish', 'meat'];
+export const SIDE_FOODS = ['fish', 'meat'];
+export const WARES = ['pottery', 'silk', 'tea', 'lacquer'];
+export const ALL_GOODS = ['food', 'fish', 'meat', 'cocoon', 'sap', 'pottery', 'silk', 'tea', 'lacquer'];
+export const GOOD_NAME = { food: '粮食', fish: '鱼', meat: '肉', cocoon: '蚕茧', sap: '生漆', pottery: '陶器', silk: '丝绸', tea: '茶叶', lacquer: '漆器' };
+// 每人每月消耗；副食每有一种，主食少吃 SIDE_SAVE，赋税多 SIDE_TAX
+export const SIDE_PER_POP = 0.05, SIDE_SAVE = 0.04, SIDE_TAX = 0.15;
+// 各级民居从货郎那里要什么货（从第几级开始要）
+export const WANT_FROM = { food: 1, fish: 3, meat: 3, pottery: 3, silk: 4, tea: 5, lacquer: 5 };
 
 // ---------- 灾害 ----------
 // 火险：每月增长的点数（满 100 起火）；民居按等级
-export const FIRE_RATE = { house: [0, 4.5, 3.5, 2.5, 2, 1.8], kiln: 10, silk: 4, teahouse: 4, granary: 3, warehouse: 3, market: 3.5, temple: 3, tradepost: 3, farm: 0, mulberry: 0 };
+export const FIRE_RATE = { house: [0, 4.5, 3.5, 2.5, 2, 1.8, 1.6, 1.5], lacquer: 7, academy: 3, opera: 4.5, fishery: 1.5, pasture: 2, kiln: 10, silk: 4, teahouse: 4, granary: 3, warehouse: 3, market: 3.5, temple: 3, tradepost: 3, farm: 0, mulberry: 0 };
 export const BURN_MONTHS = 1.5;       // 无人扑救时烧成废墟的时间
 export const SPREAD_PER_MONTH = 0.4;  // 每月蔓延到邻居的概率
 // 年久失修：每月坚固度下降
@@ -80,9 +118,9 @@ export const FLOOD = { fromYear: 2, chance: 0.6, warnMonth: 3, month: 5, reach: 
 // ---------- 商队 ----------
 export const TRADE = {
   every: 3,  // 每几个月来一次
-  cap: { food: 240, pottery: 80, silk: 80, cocoon: 120 },
-  sell: { food: 0.8, pottery: 4, silk: 8, cocoon: 1.5 },   // 出口每单位得钱
-  buy: { food: 1.4, pottery: 7, silk: 13, cocoon: 2.5 },   // 进口每单位花钱
+  cap: { food: 240, fish: 80, meat: 80, pottery: 80, silk: 80, cocoon: 120, tea: 60, lacquer: 50, sap: 80 },
+  sell: { food: 0.8, fish: 1.6, meat: 2, pottery: 4, silk: 8, cocoon: 1.5, tea: 9, lacquer: 14, sap: 3 },   // 出口每单位得钱
+  buy: { food: 1.4, fish: 2.8, meat: 3.5, pottery: 7, silk: 13, cocoon: 2.5, tea: 15, lacquer: 22, sap: 5 },  // 进口每单位花钱
 };
 
 // ---------- 关卡 ----------
@@ -90,10 +128,17 @@ export const DEADLINE_YEARS = 12;     // 第十五年腊月前完成
 export const DEBT_LIMIT = -1000, DEBT_MONTHS = 4;
 export const WAGE = 2;      // 每名在岗工人每月工钱
 export const UPKEEP = 0.04;  // 建筑每月维护费 = 造价 × 比例
-export const PRICE = { food: 0.4, pottery: 3, silk: 6 }; // 货郎每卖出一单位，城中所得市税
+export const PRICE = { food: 0.4, fish: 0.8, meat: 1, pottery: 3, silk: 6, tea: 7, lacquer: 10 }; // 货郎每卖出一单位，城中所得市税
 
 export const FUN_MONTHS = 8;
-export const GOODS_PER_POP = { pottery: 0.05, silk: 0.04 }; // 每人每月消耗
+export const GOODS_PER_POP = { pottery: 0.05, silk: 0.04, tea: 0.03, lacquer: 0.012 }; // 每人每月消耗
+// 新产业：[生长或制作月数, 每批产量]
+export const FISH_MONTHS = 1.5, FISH_YIELD = 40;
+export const PASTURE_MONTHS = 2, PASTURE_YIELD = 50;
+export const TEA_MONTHS = 2.5, TEA_YIELD = 40;
+export const GROVE_MONTHS = 2.5, GROVE_YIELD = 40;
+export const LACQUER_BATCH = 20, LACQUER_MONTHS = 1.5, LACQUER_OUT = 12;
+export const EDU_MONTHS = 8, OPERA_MONTHS = 8;
 export const MULBERRY_MONTHS = 3, MULBERRY_YIELD = 60;   // 蚕茧
 export const SILK_BATCH = 20, SILK_MONTHS = 1;           // 20 蚕茧 → 12 丝绸
 export const KILN_MONTHS = 1.5, KILN_YIELD = 20;
@@ -111,7 +156,8 @@ export const WX = ['木', '火', '土', '金', '水'];
 export const WX_COLOR = ['#3f8f5a', '#c8402e', '#d4a83a', '#e6e2d6', '#24324a'];
 export const WX_SHENG = [1, 2, 3, 4, 0];
 export const WX_KE = [2, 3, 4, 0, 1];
-export const WX_OF = { garden: 0, farm: 0, mulberry: 0, silk: 0, kiln: 1, teahouse: 1, temple: 1, granary: 2, levee: 2, repair: 2, ruin: 2, market: 3, warehouse: 3, tradepost: 3, well: 4, firehouse: 4 };
+export const WX_OF = { garden: 0, farm: 0, mulberry: 0, silk: 0, kiln: 1, teahouse: 1, temple: 1, granary: 2, levee: 2, repair: 2, ruin: 2, market: 3, warehouse: 3, tradepost: 3, well: 4, firehouse: 4,
+  fishery: 4, pasture: 2, teagarden: 0, grove: 0, lacquer: 1, academy: 0, opera: 1, pond: 4, bamboo: 0, rockery: 2, lions: 3, archway: 2, pagoda: 1 };
 // 民居按朝向定五行：朝南属火、朝东属木、朝西属金、朝北属水
 export const FACING_WX = { S: 1, E: 0, W: 3, N: 4 };
 export const FACING_NAME = { S: '朝南', E: '朝东', W: '朝西', N: '朝北' };
@@ -124,6 +170,8 @@ export const FENGSHUI = {
   garden: [3, 3], temple: [2, 4], house3: [0.6, 2],
   farm: [-1.2, 2], granary: [-2.5, 3], market: [-1, 2], road: [-0.25, 1],
   house4: [1, 2], house5: [1.5, 3], teahouse: [1.5, 3], kiln: [-2.5, 3], warehouse: [-1.5, 2], silk: [-0.5, 1], mulberry: [0.4, 2],
+  house6: [2, 3], house7: [2.5, 3], fishery: [-0.6, 2], pasture: [-1.8, 3], teagarden: [1, 2], grove: [0.4, 2], lacquer: [-1.2, 2], academy: [2.2, 4], opera: [1.8, 3],
+  pond: [2.4, 3], bamboo: [1.2, 2], rockery: [1.8, 2], lions: [1.4, 2], archway: [2.8, 4], pagoda: [4, 7],
 };
 
 export const MONTHS = ['正月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '冬月', '腊月'];
@@ -145,12 +193,20 @@ export const STAGES = [
       { id: 'l4', text: '6 座民居升为府邸', level: 4, check: s => s.countHouses(4) >= 6, progress: s => `${s.countHouses(4)}/6` },
       { id: 'safety', text: '修建水龙局与营缮所', check: s => s.countType('firehouse') >= 1 && s.countType('repair') >= 1, progress: s => `${Math.min(1, s.countType('firehouse')) + Math.min(1, s.countType('repair'))}/2` },
     ] },
-  { title: '繁华之志', done: '郡城繁华', doneText: '陶器丝绸流通四方，大宅门前车马往来，商队岁岁不绝。这座河谷新城已是一方繁华之地。',
+  { title: '繁华之志', done: '郡城繁华', doneText: '陶器丝绸流通四方，大宅门前车马往来，商队岁岁不绝。最后一步：茶香漆光，书声戏韵，让城中出几户园第世家。',
     hint: '多建民居补人口与劳力；丝绸供上大宅；建商栈，在「商队」里把多余的货卖出去。',
     goals: [
       { id: 'pop3', text: '人口达到 600', check: s => s.population >= 600, progress: s => `${s.population}/600` },
       { id: 'l5', text: '5 座民居升为大宅', level: 5, check: s => s.countHouses(5) >= 5, progress: s => `${s.countHouses(5)}/5` },
       { id: 'trade', text: '商队贸易收入 1500 文', check: s => s.record.tradeIncome >= 1500, progress: s => `${Math.min(1500, s.record.tradeIncome)}/1500` },
       { id: 'gold', text: '铜钱积累到 10000', check: s => s.money >= 10000, progress: s => `${Math.floor(s.money)}/10000` },
+    ] },
+  { title: '鼎盛之志', done: '名城鼎盛', doneText: '园第连甍，世家门前牌坊高耸；书院弦歌，戏楼锣鼓，茶漆远销。河谷新城已是天下名城。',
+    hint: '山脚种茶、建漆林漆坊；渔坊、牧场供上鱼肉；书院、戏楼沿街巡游；用池塘、假山、牌坊、宝塔把风水推到 5.5 以上。',
+    goals: [
+      { id: 'pop4', text: '人口达到 900', check: s => s.population >= 900, progress: s => `${s.population}/900` },
+      { id: 'l6', text: '4 座民居升为园第', level: 6, check: s => s.countHouses(6) >= 4, progress: s => `${s.countHouses(6)}/4` },
+      { id: 'l7', text: '1 座民居升为世家', level: 7, check: s => s.countHouses(7) >= 1, progress: s => `${s.countHouses(7)}/1` },
+      { id: 'culture', text: '修建书院与戏楼', check: s => s.countType('academy') >= 1 && s.countType('opera') >= 1, progress: s => `${Math.min(1, s.countType('academy')) + Math.min(1, s.countType('opera'))}/2` },
     ] },
 ];

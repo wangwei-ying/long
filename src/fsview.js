@@ -1,8 +1,8 @@
 // 风水预览：放下一座建筑之前，算出它对周边民居风水（形势 + 五行）的影响
 import { BUILDINGS, FENGSHUI, WX, WX_OF, FACING_NAME, WX_REL_NAME, HOUSE_LEVELS } from './config.js';
 
-export const FS_STEPS = [[2.5, 3, '宅院'], [3.5, 4, '府邸'], [4.5, 5, '大宅']];
-export const fsReach = fs => fs >= 4.5 ? '大宅' : fs >= 3.5 ? '府邸' : fs >= 2.5 ? '宅院' : '瓦舍';
+export const FS_STEPS = [[2.5, 3, '宅院'], [3.5, 4, '府邸'], [4.5, 5, '大宅'], [5.5, 6, '园第'], [6.5, 7, '世家']];
+export const fsReach = fs => fs >= 6.5 ? '世家' : fs >= 5.5 ? '园第' : fs >= 4.5 ? '大宅' : fs >= 3.5 ? '府邸' : fs >= 2.5 ? '宅院' : '瓦舍';
 
 // 一户民居（或假想民居）的风水说明
 export function describeWx(info) {

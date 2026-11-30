@@ -729,8 +729,13 @@ ${BRUSH_GLSL}`)
   pileCounts(b) {
     const c = (v, per) => Math.ceil(Math.max(0, v - 0.01) / per);
     switch (b.type) {
-      case 'granary': return { food: c(b.food, 100) };
-      case 'warehouse': return { pottery: c(b.goods.pottery, 25), silk: c(b.goods.silk, 25) };
+      case 'granary': return { food: c(b.food, 100), fish: c(b.fish, 15), meat: c(b.meat, 20) };
+      case 'warehouse': return { pottery: c(b.goods.pottery, 25), silk: c(b.goods.silk, 25), tea: c(b.goods.tea, 15), lacquer: c(b.goods.lacquer, 10) };
+      case 'fishery': return { fish: b.growth >= 1 ? 99 : Math.floor(b.growth * 6) };
+      case 'pasture': return { meat: b.growth >= 1 ? 99 : Math.floor(b.growth * 4) };
+      case 'teagarden': return { tea: b.growth >= 1 ? 99 : Math.floor(b.growth * 4) };
+      case 'grove': return { sap: b.growth >= 1 ? 99 : Math.floor(b.growth * 4) };
+      case 'lacquer': return { sap: c(b.sap, 30), lacquer: c(b.out, 7) };
       case 'market': return { food: c(b.stock.food, 50), pottery: c(b.stock.pottery, 15), silk: c(b.stock.silk, 15) };
       case 'kiln': return { pottery: c(b.out, 10) };
       case 'silk': return { cocoon: c(b.cocoon, 30), silk: c(b.out, 7) };
@@ -835,7 +840,7 @@ ${BRUSH_GLSL}`)
       if (ud.fill) {
         const L = wk.load || {};
         let dom = null, best = 0.5;
-        for (const k of ['food', 'pottery', 'silk']) if ((L[k] || 0) > best) { best = L[k]; dom = k; }
+        for (const k in ud.fill) if ((L[k] || 0) > best) { best = L[k]; dom = k; }
         for (const k in ud.fill) ud.fill[k].forEach(f => { f.visible = k === dom; });
       }
       if (p.dx || p.dz) {

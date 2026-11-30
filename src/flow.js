@@ -6,6 +6,9 @@ export const CHAINS = {
   food: { name: '粮', color: 0xe0a83c, label: '粮食' },
   silk: { name: '丝', color: 0xd8483a, label: '蚕茧与丝绸' },
   pottery: { name: '陶', color: 0x4fae96, label: '陶器' },
+  side: { name: '鱼', color: 0x6fb6e0, label: '鱼与肉' },
+  tea: { name: '茶', color: 0x8ac24a, label: '茶叶' },
+  lacquer: { name: '漆', color: 0xb0302a, label: '生漆与漆器' },
   trade: { name: '商', color: 0x9a72e0, label: '商队' },
   service: { name: '巡', color: 0x5d9fdc, label: '集市到民居' },
 };
@@ -24,12 +27,16 @@ export function flowLinks(sim) {
   };
   const links = [];
   const link = (from, to, chain, extra = {}) => to && links.push({ from, to, chain, bad: BAD.has(from.icon) || BAD.has(to.icon), ...extra });
-  const granaries = of('granary'), markets = of('market'), warehouses = of('warehouse'), silks = of('silk');
+  const granaries = of('granary'), markets = of('market'), warehouses = of('warehouse'), silks = of('silk'), lacquers = of('lacquer');
   for (const b of all) {
     if (b.type === 'farm') link(b, nearest(b, granaries), 'food');
     if (b.type === 'mulberry') link(b, nearest(b, silks), 'silk');
     if (b.type === 'silk') link(b, nearest(b, warehouses), 'silk');
     if (b.type === 'kiln') link(b, nearest(b, warehouses), 'pottery');
+    if (b.type === 'fishery' || b.type === 'pasture') link(b, nearest(b, granaries), 'side');
+    if (b.type === 'teagarden') link(b, nearest(b, warehouses), 'tea');
+    if (b.type === 'grove') link(b, nearest(b, lacquers), 'lacquer');
+    if (b.type === 'lacquer') link(b, nearest(b, warehouses), 'lacquer');
     if (b.type === 'tradepost') {
       links.push({ from: { i: W.entry.i - 2, j: W.entry.j, size: 1, virtual: true }, to: b, chain: 'trade', bad: BAD.has(b.icon) });
       const pending = Object.values(b.out).some(v => v >= 1);
