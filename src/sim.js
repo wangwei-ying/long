@@ -6,23 +6,23 @@ import {
   MONTH_SECONDS, MONTHS, START_MONEY, STAGES, WORK_SHARE, LABOR_PRIORITY, WAGE, UPKEEP, PRICE,
   FIRE_RATE, BURN_MONTHS, SPREAD_PER_MONTH, DECAY_RATE, FLOOD, TRADE, DEADLINE_YEARS, DEBT_LIMIT, DEBT_MONTHS,
   FENGSHUI_L6, FENGSHUI_L7, MAX_LEVEL, FOODS, SIDE_FOODS, WARES, ALL_GOODS, GOOD_NAME, SIDE_PER_POP, SIDE_SAVE, SIDE_TAX, WANT_FROM,
-  FISH_MONTHS, FISH_YIELD, PASTURE_MONTHS, PASTURE_YIELD, TEA_MONTHS, TEA_YIELD, GROVE_MONTHS, GROVE_YIELD,
+  FISH_MONTHS, FISH_YIELD, MEADOW_MONTHS, MEADOW_YIELD, HERDS, TEA_MONTHS, TEA_YIELD, GROVE_MONTHS, GROVE_YIELD,
   LACQUER_BATCH, LACQUER_MONTHS, LACQUER_OUT, LACQUER_WOOD, LUMBER_MONTHS, LUMBER_YIELD, SILK_OUT,
   EDU_MONTHS, OPERA_MONTHS, BLD_MAX_LEVEL, LV_MULT, UPGRADE,
 } from './config.js';
 
 const SPEED = { hauler: 1.25, immigrant: 1.7, cart: 1.25, porter: 1.6, peddler: 1.5, priest: 1.3, teller: 1.35, scholar: 1.3, actor: 1.35, fireman: 2.4, watchman: 1.35, mason: 1.3, caravan: 1.15 };
 // 每种货存在哪类建筑里：粮仓（粮鱼肉）、货栈（陶丝茶漆器），半成品直接进作坊
-const STORE_OF = { food: 'granary', fish: 'granary', meat: 'granary', pottery: 'warehouse', silk: 'warehouse', tea: 'warehouse', lacquer: 'warehouse', wood: 'warehouse', cocoon: 'silk', sap: 'lacquer' };
-const SILK_COCOON_CAP = 120, KILN_OUT_CAP = 60, SAP_CAP = 120, WOOD_CAP = 30;
-const MARKET_WANT = { food: 240, fish: 60, meat: 60, pottery: 80, silk: 80, tea: 50, lacquer: 40 };
+const STORE_OF = { milk: 'granary', egg: 'granary', hay: 'pasture', food: 'granary', fish: 'granary', meat: 'granary', pottery: 'warehouse', silk: 'warehouse', tea: 'warehouse', lacquer: 'warehouse', wood: 'warehouse', cocoon: 'silk', sap: 'lacquer' };
+const SILK_COCOON_CAP = 120, KILN_OUT_CAP = 60, SAP_CAP = 120, WOOD_CAP = 30, FEED_CAP = 60;
+const MARKET_WANT = { milk: 60, egg: 60, food: 240, fish: 60, meat: 60, pottery: 80, silk: 80, tea: 50, lacquer: 40 };
 const MARKET_GOODS = Object.keys(MARKET_WANT);
 const MARKET_WARES = WARES.filter(g => g in MARKET_WANT); // 木料不进集市
 const zeros = keys => Object.fromEntries(keys.map(k => [k, 0]));
 // 种养类：类型 → [月数, 产量, 货, 状态名]
 const GROWERS = {
   farm: [FARM_MONTHS, FARM_YIELD, 'food', '庄稼'], mulberry: [MULBERRY_MONTHS, MULBERRY_YIELD, 'cocoon', '桑蚕'],
-  fishery: [FISH_MONTHS, FISH_YIELD, 'fish', '渔获'], pasture: [PASTURE_MONTHS, PASTURE_YIELD, 'meat', '牲口'],
+  fishery: [FISH_MONTHS, FISH_YIELD, 'fish', '渔获'], meadow: [MEADOW_MONTHS, MEADOW_YIELD, 'hay', '牧草'],
   teagarden: [TEA_MONTHS, TEA_YIELD, 'tea', '茶树'], grove: [GROVE_MONTHS, GROVE_YIELD, 'sap', '漆树'],
   lumber: [LUMBER_MONTHS, LUMBER_YIELD, 'wood', '伐木'],
 };
@@ -80,12 +80,12 @@ export class Sim {
     if (b.type !== STORE_OF[g]) return 0;
     if (b.type === 'granary') return b[g] || 0;
     if (b.type === 'warehouse') return b.goods[g] || 0;
-    return g === 'cocoon' ? b.cocoon : b.sap;
+    return g === 'cocoon' ? b.cocoon : g === 'hay' ? b.feed : b.sap;
   }
   takeFrom(b, g, n) {
     if (b.type === 'granary') b[g] -= n;
     else if (b.type === 'warehouse') b.goods[g] -= n;
-    else if (g === 'cocoon') b.cocoon -= n; else b.sap -= n;
+    else if (g === 'cocoon') b.cocoon -= n; else if (g === 'hay') b.feed -= n; else b.sap -= n;
   }
   stockOf(g) {
     let n = 0;
@@ -185,7 +185,8 @@ export class Sim {
     if (BUILDINGS[b.type]?.workers) Object.assign(b, { lvl: 1, want: null }); // want：玩家设定的工人数，null 为按上限
     switch (b.type) {
       case 'house': Object.assign(b, { level: 0, pop: 0, incoming: 0, ...zeros(MARKET_GOODS), faithUntil: -1, funUntil: -1, eduUntil: -1, operaUntil: -1, evo: 0, down: 0 }); break;
-      case 'farm': case 'mulberry': case 'fishery': case 'pasture': case 'teagarden': case 'grove': case 'lumber': Object.assign(b, { growth: 0, cartOut: false }); break;
+      case 'farm': case 'mulberry': case 'fishery': case 'meadow': case 'teagarden': case 'grove': case 'lumber': Object.assign(b, { growth: 0, cartOut: false }); break;
+      case 'pasture': case 'pigsty': case 'coop': Object.assign(b, { herd: HERDS[b.type].start, feed: 0, milk: 0, egg: 0, meat: 0, hunger: 0, cartOut: false, haulOut: false }); break;
       case 'lacquer': Object.assign(b, { sap: 0, wood: 0, prog: 0, out: 0, cartOut: false, haulOut: false }); break;
       case 'academy': Object.assign(b, { scholarOut: false, cd: 1 }); break;
       case 'opera': Object.assign(b, { actorOut: false, cd: 1 }); break;
@@ -259,7 +260,8 @@ export class Sim {
     for (const b of this.w.buildings.values()) {
       switch (b.type) {
         case 'house': this.updateHouse(b, dt); break;
-        case 'farm': case 'mulberry': case 'fishery': case 'pasture': case 'teagarden': case 'grove': case 'lumber': {
+        case 'pasture': case 'pigsty': case 'coop': this.updateRanch(b, dm); break;
+        case 'farm': case 'mulberry': case 'fishery': case 'meadow': case 'teagarden': case 'grove': case 'lumber': {
           const [mo, yld, good, label] = GROWERS[b.type];
           this.updateGrower(b, dm, mo, good, yld, label); break;
         }
@@ -582,6 +584,7 @@ export class Sim {
   room(b, good) {
     if (BUILDINGS[b.type]?.workers && !b.staff) return 0;
     if (good === 'wood' && b.type === 'lacquer') return WOOD_CAP - b.wood;
+    if (good === 'hay' && b.type === 'pasture') return FEED_CAP - b.feed;
     if (b.type !== STORE_OF[good]) return 0;
     if (b.type === 'granary') return this.capacity(b) - FOODS.reduce((a, f) => a + b[f], 0);
     if (b.type === 'warehouse') {
@@ -598,6 +601,7 @@ export class Sim {
     else if (b.type === 'warehouse') b.goods[good] = (b.goods[good] || 0) + n;
     else if (good === 'cocoon') b.cocoon += n;
     else if (good === 'wood') b.wood += n;
+    else if (good === 'hay') b.feed += n;
     else b.sap += n;
     return n;
   }
@@ -680,6 +684,51 @@ export class Sim {
     if (b.out >= SILK_OUT && !b.cartOut) {
       if (this.sendCart(b, 'silk', b.out)) b.out = 0;
       else { b.status = '货栈满了或到不了'; b.icon = '满仓'; }
+    }
+  }
+
+  // ---------- 畜牧 ----------
+  herdCap(b) { return Math.round(HERDS[b.type].cap * (LV_MULT[b.lvl || 1] || 1)); }
+  updateRanch(b, dm) {
+    if (!this.w.isConnected(b)) { b.status = '未与官道连通'; b.icon = '无路'; b.active = false; return; }
+    const H = HERDS[b.type], cap = this.herdCap(b), tend = Math.min(1, b.eff);
+    b.active = false; b.icon = null;
+    // 喂料：按存栏头数吃
+    const want = b.herd * H.eat * dm;
+    const fed = b.herd > 0 && b.feed >= want;
+    if (fed) { b.feed -= want; this.cur.cons[H.feed] += want; b.hunger = 0; }
+    else { this.cur.cons[H.feed] += b.feed; b.feed = 0; b.hunger += dm; }
+    if (b.staff <= 0) { b.status = '无人照料'; b.icon = '缺工'; }
+    else if (!fed) {
+      b.status = H.feed === 'hay' ? '断料：没有草料（草场 → 牧场）' : '断料：没有饲料粮（运工去粮仓拉）';
+      b.icon = '饿';
+      // 饿上一个月就开始掉膘、病死、贱卖，存栏减少
+      if (b.hunger > 1) b.herd = Math.max(1, b.herd - b.herd * 0.15 * dm);
+    } else {
+      b.active = true;
+      if (b.herd >= 2) b.herd += b.herd * H.breed * dm * tend;
+      if (H.milk) b.milk += b.herd * H.milk * dm * tend;
+      if (H.egg) b.egg += b.herd * H.egg * dm * tend;
+      b.status = b.staff < b.need ? '人手不足，出产少' : H.milk ? '放牧挤奶中' : H.egg ? '下蛋中' : '育肥中';
+    }
+    // 出栏：存栏接近上限就宰杀一批成肉
+    if (b.herd > cap * 0.9 && b.staff > 0) {
+      const k = Math.floor(b.herd - cap * 0.7);
+      if (k > 0) { b.herd -= k; b.meat += k * H.meat; }
+    }
+    b.herd = Math.min(b.herd, cap);
+    for (const g of ['milk', 'egg', 'meat']) b[g] = Math.min(b[g], 120);
+    // 送货：奶、蛋、肉轮流，攒够一车送粮仓
+    if (!b.cartOut) for (const g of ['milk', 'egg', 'meat']) {
+      if (b[g] < 15) continue;
+      const amt = Math.floor(b[g]);
+      if (this.sendCart(b, g, amt)) { b[g] -= amt; this.cur.prod[g] += amt; break; }
+      b.icon = '满仓'; b.status = '粮仓满了或到不了';
+    }
+    // 饲料粮：不够一个半月的量就派运工去粮仓拉
+    if (H.feed === 'food' && !b.haulOut && b.staff > 0 && b.feed < b.herd * H.eat * 1.5) {
+      const r = this.route(b, g => g.type === 'granary' && g.food >= 5);
+      if (r) { b.haulOut = true; this.spawn('hauler', b, r.path, { target: r.target, good: 'food' }); }
     }
   }
 
@@ -805,7 +854,7 @@ export class Sim {
       & need(b.fs >= FENGSHUI_L6, `风水需达到 ${FENGSHUI_L6}（当前 ${b.fs.toFixed(1)}）`);
     if (!l6) return [lv, out];
     lv = 6;
-    const l7 = need(side >= 2, '需要鱼、肉两种副食') & need(b.opera, '需要戏班演出（戏楼）')
+    const l7 = need(side >= 3, `需要三种副食（鱼、肉、奶、蛋任三种，现有 ${side} 种）`) & need(b.opera, '需要戏班演出（戏楼）')
       & need(b.fs >= FENGSHUI_L7, `风水需达到 ${FENGSHUI_L7}（当前 ${b.fs.toFixed(1)}）`);
     if (!l7) return [lv, out];
     return [MAX_LEVEL, []];
@@ -981,9 +1030,13 @@ export class Sim {
       }
       if (wk.kind === 'hauler') {
         const home = W.buildings.get(wk.home);
-        if (tgt && home && tgt.type === 'warehouse') {
+        if (tgt && home && tgt.type === 'warehouse' && wk.good === 'wood') {
           const n = Math.min(20, tgt.goods.wood || 0, Math.max(0, WOOD_CAP - home.wood));
           tgt.goods.wood -= n; wk.carry = n;
+        }
+        if (tgt && home && tgt.type === 'granary' && wk.good === 'food') {
+          const n = Math.min(40, tgt.food, Math.max(0, FEED_CAP - home.feed));
+          tgt.food -= n; wk.carry = n;
         }
         this.goHome(wk);
         return;
@@ -1014,10 +1067,11 @@ export class Sim {
     }
     const home = W.buildings.get(wk.home);
     if (home && (wk.kind === 'porter' || wk.kind === 'peddler')) for (const g of MARKET_GOODS) { home.stock[g] += wk.load[g] || 0; wk.load[g] = 0; }
-    if (home && wk.kind === 'hauler' && wk.carry > 0) { home.wood += wk.carry; wk.carry = 0; }
+    if (home && wk.kind === 'hauler' && wk.carry > 0) { if (wk.good === 'wood') home.wood += wk.carry; else home.feed += wk.carry; wk.carry = 0; }
     if (home && wk.kind === 'cart' && wk.carry >= 1) {
       if (home.out && typeof home.out === 'object') home.out[wk.good] = (home.out[wk.good] || 0) + wk.carry;
       else if (typeof home.out === 'number') home.out += wk.carry;
+      else if (typeof home[wk.good] === 'number') home[wk.good] += wk.carry;
       wk.carry = 0;
     }
     this.kill(wk);
@@ -1029,7 +1083,7 @@ export class Sim {
     if (wk.kind === 'watchman') return b.fireRisk > 40;
     if (wk.kind === 'mason') return b.cond < 75 && b.type !== 'ruin';
     if (b.type !== 'house' || b.pop <= 0) return false;
-    if (wk.kind === 'peddler') return b.food < b.pop * 1.2 || (b.level >= 3 && (b.pottery < b.pop * 0.1 || b.fish + b.meat < b.pop * 0.1)) || (b.level >= 4 && b.silk < b.pop * 0.08) || (b.level >= 5 && (b.tea < b.pop * 0.06 || b.lacquer < b.pop * 0.05));
+    if (wk.kind === 'peddler') return b.food < b.pop * 1.2 || (b.level >= 3 && (b.pottery < b.pop * 0.1 || SIDE_FOODS.reduce((a, f) => a + b[f], 0) < b.pop * 0.1)) || (b.level >= 4 && b.silk < b.pop * 0.08) || (b.level >= 5 && (b.tea < b.pop * 0.06 || b.lacquer < b.pop * 0.05));
     if (wk.kind === 'priest') return b.faithUntil - this.t < 3;
     if (wk.kind === 'teller') return b.level >= 3 && b.funUntil - this.t < 3;
     if (wk.kind === 'scholar') return b.level >= 5 && b.eduUntil - this.t < 3;

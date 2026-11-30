@@ -97,7 +97,9 @@ const findSpot = (w, kind, pred = () => true) => {
   Object.assign(h, { tea: 5, lacquer: 5, edu: true, fish: 5 });
   check(s.houseEval(h)[0] === 6, '茶、漆器、书院、一种副食、风水 5.5 齐了可升园第');
   Object.assign(h, { meat: 5, opera: true, fs: 7 });
-  check(s.houseEval(h)[0] === MAX_LEVEL && HOUSE_LEVELS[MAX_LEVEL].name === '世家', '鱼肉俱全、戏楼、风水 6.5 可升世家');
+  check(s.houseEval(h)[0] === 6 && s.houseEval(h)[1].some(t => /三种副食/.test(t)), '只有鱼、肉两种副食还升不了世家');
+  Object.assign(h, { milk: 5 });
+  check(s.houseEval(h)[0] === MAX_LEVEL && HOUSE_LEVELS[MAX_LEVEL].name === '世家', '鱼、肉、奶三种副食 + 戏楼 + 风水 6.5 可升世家');
   h.fs = 6;
   check(s.houseEval(h)[0] === 6, '风水不到 6.5 升不了世家');
 }
@@ -220,6 +222,43 @@ const findSpot = (w, kind, pred = () => true) => {
   let fetched = false;
   for (let k = 0; k < 80 && !fetched; k++) { staffUp(); run(s, 0.1); fetched = shop.wood > 0 || shop.out > 0; }
   check(fetched, `运工从货栈取回木料（漆坊木料 ${Math.floor(shop.wood)}）`);
+}
+
+// 11. 畜牧：牧场吃草料繁殖、挤奶；断料挨饿、存栏下降；猪圈派运工拉饲料粮，出栏得肉；草场的草料送进牧场
+{
+  const { w, s } = fresh();
+  run(s, 1);
+  const staffUp = () => { for (const h of B(w, 'house')) { h.level = Math.max(h.level, 2); h.pop = 12; h.food = 50; } };
+  const near = (k) => findSpot(w, k, (i, j) => w.roadsNear({ i, j, size: BUILDINGS[k].size }).some(q => w.reach[q]));
+  s.apply('pasture', [near('pasture')]);
+  const pa = B(w, 'pasture')[0];
+  check(pa && pa.herd === 4, `新牧场自带 ${pa?.herd} 头种畜`);
+  pa.feed = 60;
+  const h0 = pa.herd;
+  for (let k = 0; k < 20; k++) { staffUp(); pa.feed = Math.max(pa.feed, 40); run(s, 0.1); }
+  check(pa.herd > h0 && (pa.milk > 0 || s.cur.prod.milk > 0 || s.history.some(x => x.prod.milk > 0)), `有草料：存栏 ${h0} → ${pa.herd.toFixed(1)}，挤出了奶`);
+  pa.feed = 0;
+  const h1 = pa.herd;
+  for (let k = 0; k < 25; k++) { staffUp(); pa.feed = 0; run(s, 0.1); }
+  check(pa.icon === '饿' && pa.herd < h1, `断草料两个多月：头上冒「饿」，存栏 ${h1.toFixed(1)} → ${pa.herd.toFixed(1)}`);
+
+  s.apply('pigsty', [near('pigsty')]);
+  const pg = B(w, 'pigsty')[0];
+  for (const g of B(w, 'granary')) g.food = 500;
+  let hauled = false;
+  for (let k = 0; k < 60 && !hauled; k++) { staffUp(); run(s, 0.1); hauled = pg.feed > 0; }
+  check(hauled, `猪圈派运工从粮仓拉回饲料粮（${Math.floor(pg.feed)}）`);
+  pg.herd = s.herdCap(pg);
+  pg.feed = 60;
+  staffUp(); run(s, 0.1);
+  check(pg.herd < s.herdCap(pg) && pg.meat + s.cur.prod.meat > 0, `存栏到顶出栏：剩 ${pg.herd.toFixed(1)} 头，得肉 ${Math.floor(pg.meat + s.cur.prod.meat)}`);
+
+  s.apply('meadow', [near('meadow')]);
+  const md = B(w, 'meadow')[0];
+  pa.feed = 0; md.growth = 1;
+  let fed = false;
+  for (let k = 0; k < 60 && !fed; k++) { staffUp(); run(s, 0.1); fed = pa.feed > 0; }
+  check(fed, `草场割的草料送进了牧场（牧场草料 ${Math.floor(pa.feed)}）`);
 }
 
 console.log(`\n${pass} 项通过，${fail} 项未通过`);

@@ -509,7 +509,7 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
       <h3>货物</h3>
       <div class="chain"><b>桑园</b>→ 蚕茧 →<b>丝坊</b>→ 丝绸 →<b>货栈</b>←<b>陶窑</b>（河边）</div>
       <h3>民居升级</h3>
-      <div class="chain"><b>茅屋</b>水 + 粮 →<b>瓦舍</b>祭祀 + 风水 2.5 →<b>宅院</b>陶器 + 茶楼 + 风水 3.5 →<b>府邸</b>丝绸 + 风水 4.5 →<b>大宅</b>茶 + 漆器 + 书院 + 副食 + 风水 5.5 →<b>园第</b>鱼肉俱全 + 戏楼 + 风水 6.5 →<b>世家</b></div>
+      <div class="chain"><b>茅屋</b>水 + 粮 →<b>瓦舍</b>祭祀 + 风水 2.5 →<b>宅院</b>陶器 + 茶楼 + 风水 3.5 →<b>府邸</b>丝绸 + 风水 4.5 →<b>大宅</b>茶 + 漆器 + 书院 + 副食 + 风水 5.5 →<b>园第</b>三种副食 + 戏楼 + 风水 6.5 →<b>世家</b></div>
       <p style="margin-top:8px;color:var(--muted);font-size:13px">风水：靠山临水、园林、祠庙为吉；粮仓、集市、农田为凶。放置民居时会自动显示风水图。</p>
       <h3>灾害与商队</h3>
       <p style="color:var(--muted);font-size:13px">房屋会积累火险、年久失修：建水龙局（巡更、救火）和营缮所（修缮）。每逢汛年，四月预告、六月河边三格被淹，沿河筑堤可保护周围三格。建商栈后，商队每三个月从西边官道来一次，在「商队」面板设定出口和进口。</p>
@@ -557,9 +557,9 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
       </section>
       <section id="h-house" class="hsec" hidden>
         <p>「宅院、府邸、大宅」都不是按钮，而是「民居」一步步升上去的：</p>
-        <div class="chain"><b>宅地</b>移民入住 →<b>茅屋</b>水 + 粮 →<b>瓦舍</b>祭祀 + 风水 2.5 →<b>宅院</b>陶器 + 茶楼 + 风水 3.5 →<b>府邸</b>丝绸 + 风水 4.5 →<b>大宅</b>茶 + 漆器 + 书院 + 副食 + 风水 5.5 →<b>园第</b>鱼肉俱全 + 戏楼 + 风水 6.5 →<b>世家</b></div>
+        <div class="chain"><b>宅地</b>移民入住 →<b>茅屋</b>水 + 粮 →<b>瓦舍</b>祭祀 + 风水 2.5 →<b>宅院</b>陶器 + 茶楼 + 风水 3.5 →<b>府邸</b>丝绸 + 风水 4.5 →<b>大宅</b>茶 + 漆器 + 书院 + 副食 + 风水 5.5 →<b>园第</b>三种副食 + 戏楼 + 风水 6.5 →<b>世家</b></div>
         <p>水：水井覆盖半径 3 格，紧挨河的也算。粮、副食、陶器、丝绸、茶、漆器：集市的货郎沿街送到两格内的人家。祭祀、娱乐、教化、看戏：祠庙、茶楼、书院、戏楼的人沿街巡游。</p>
-        <p><b>副食</b>：宅院以上的人家会买鱼、肉。每有一种副食，这户少吃一些粮、赋税多一成半。园第要至少一种，世家要鱼肉俱全。</p>
+        <p><b>副食</b>：宅院以上的人家会买鱼、肉、奶、蛋。每有一种副食，这户少吃一些粮、赋税多一成。园第要至少一种，世家要任三种。</p>
         <p><b>劳力</b>：大宅、园第、世家出工很少，城里要留一片茅屋瓦舍住工匠，否则作坊没人干活。</p>
         <p>点一座民居，面板最下面的「升级所需」会逐条列出还差什么。点左上角的目标，会高亮还差条件的人家。</p>
       </section>
@@ -590,13 +590,16 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
           <kbd>克它</kbd><span>−1.0（如水克火：朝南的宅子紧挨河、井）</span>
         </div>
         <p>相生：木 → 火 → 土 → 金 → 水 → 木。相克：木克土、土克水、水克火、火克金、金克木。</p>
-        <p>周边五行来源：<span class="wxdot" style="--c:#3f8f5a"></span>木 树、园林、竹林、农田、桑园、丝坊、茶园、漆林、书院　<span class="wxdot" style="--c:#c8402e"></span>火 陶窑、茶楼、祠庙、漆坊、戏楼、宝塔　<span class="wxdot" style="--c:#d4a83a"></span>土 山、粮仓、河堤、营缮所、牧场、假山、牌坊　<span class="wxdot" style="--c:#e6e2d6"></span>金 集市、货栈、商栈、石狮　<span class="wxdot" style="--c:#24324a"></span>水 河、水井、水龙局、渔坊、池塘。</p>
+        <p>周边五行来源：<span class="wxdot" style="--c:#3f8f5a"></span>木 树、园林、竹林、农田、桑园、丝坊、茶园、漆林、书院、草场、伐木场　<span class="wxdot" style="--c:#c8402e"></span>火 陶窑、茶楼、祠庙、漆坊、戏楼、宝塔　<span class="wxdot" style="--c:#d4a83a"></span>土 山、粮仓、河堤、营缮所、牧场（牛属丑土）、假山、牌坊　<span class="wxdot" style="--c:#e6e2d6"></span>金 集市、货栈、商栈、石狮、禽舍（鸡属酉金）　<span class="wxdot" style="--c:#24324a"></span>水 河、水井、水龙局、渔坊、池塘、猪圈（猪属亥水）。</p>
         <p>小地图旁的五点徽章「五行」按五色显示每处的主导五行；点一户民居可看到它的坐向与生克。</p>
       </section>
       <section id="h-chain" class="hsec" hidden>
         <div class="chain"><b>农田</b>推车 →<b>粮仓</b>挑夫 →<b>集市</b>货郎 →<b>民居</b></div>
         <div class="chain" style="margin-top:6px"><b>桑园</b>蚕茧 →<b>丝坊</b>丝绸 →<b>货栈</b>←<b>陶窑</b>（河边四格内）</div>
-        <div class="chain" style="margin-top:6px"><b>渔坊</b>（紧挨河岸）·<b>牧场</b> 鱼、肉 →<b>粮仓</b>→<b>集市</b></div>
+        <div class="chain" style="margin-top:6px"><b>渔坊</b>（紧挨河岸）鱼 →<b>粮仓</b>→<b>集市</b></div>
+        <div class="chain" style="margin-top:6px"><b>草场</b> 草料 →<b>牧场</b>（水牛、羊）奶、肉 →<b>粮仓</b></div>
+        <div class="chain" style="margin-top:6px"><b>粮仓</b> 饲料粮 → 运工 →<b>猪圈</b> 肉 ·<b>禽舍</b> 蛋、禽肉 →<b>粮仓</b></div>
+        <p><b>畜牧</b>：牧场、猪圈、禽舍的存栏头数是真的，圈里走着几头就是几头。喂饱了才繁殖、挤奶、下蛋；断料一个月就掉膘，存栏减少，头上冒「饿」字。存栏接近上限时出栏宰杀成肉。新建时自带几头种畜；升级建筑可以多养。猪和鸡要吃粮，粮仓得够。</p>
         <div class="chain" style="margin-top:6px"><b>茶园</b>（山脚四格内）茶叶 →<b>货栈</b>←<b>漆坊</b>← 生漆 ←<b>漆林</b></div>
         <div class="chain" style="margin-top:6px"><b>伐木场</b>（林边）木料 →<b>货栈</b>→ 运工 →<b>漆坊</b>（木胎）；木料也用来升级建筑</div>
         <p><b>工人与升级</b>：点一座有工人的建筑，详情里可以用 − ＋ 设定招几个人（减到 0 就停工，省下工钱和劳力给别处）。花铜钱和木料可升到 3 级：工人上限 ×1.5、×2，粮仓货栈容量同比例扩大，在岗越多产出越快。升过级的建筑角上插旗。</p>

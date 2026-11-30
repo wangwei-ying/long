@@ -146,7 +146,8 @@ export class Bot {
   food() {
     const s = this.s, A = s.avgStats(3);
     const farms = this.B('farm');
-    const need = s.population * 0.35 * 1.25 + 25;
+    // 人吃的粮 + 猪圈禽舍的饲料粮
+    const need = s.population * 0.35 * 1.25 + 25 + this.B('pigsty').length * 20 + this.B('coop').length * 6;
     const supply = farms.length * 60;
     if (supply < need && farms.length < 8) {
       const [gi, gj] = this.granaryAnchor();
@@ -307,13 +308,17 @@ export class Bot {
     const s = this.s;
     if (s.stage < 3) return;
     if (!this.street('北山路') || !this.street('山前街')) return;
-    const want = this.pops(3) * 0.05 * 1.25 + 4;
-    const fish = this.B('fishery').length, meat = this.B('pasture').length;
-    if (fish < Math.min(4, Math.ceil(want / 24)) && this.affordJobs('fishery') && this.pace('fish', 1)) {
-      if (!this.street('河滨路')) return;
-      if (this.build('fishery', 37, 12 + fish * 2, 8, `鱼不够（目标 ${Math.round(want)}/月）`)) return;
+    // 每种副食的目标月产；鱼、奶（牧场配草场）、蛋（禽舍）、肉（猪圈）轮着建
+    const want = this.pops(3) * 0.04 * 1.25 + 4;
+    const n = t => this.B(t).length;
+    if (!this.pace('side', 1)) return;
+    if (n('fishery') < Math.min(3, Math.ceil(want / 24)) && this.affordJobs('fishery')) {
+      if (this.street('河滨路') && this.build('fishery', 37, 12 + n('fishery') * 2, 8, `鱼不够（目标 ${Math.round(want)}/月）`)) return;
     }
-    if (meat < Math.min(4, Math.ceil(want / 22)) && fish > meat && this.affordJobs('pasture') && this.pace('meat', 1)) this.build('pasture', 33, 12, 10, `肉不够（目标 ${Math.round(want)}/月）`);
+    if (n('meadow') < Math.ceil(n('pasture') * 0.6) + (n('pasture') ? 0 : 1) && this.affordJobs('meadow') && this.build('meadow', 31, 8, 12, '牧场要草料')) return;
+    if (n('pasture') < Math.min(3, Math.ceil(want / 28)) && n('meadow') && this.affordJobs('pasture') && this.build('pasture', 33, 12, 10, `奶不够（目标 ${Math.round(want)}/月）`)) return;
+    if (n('coop') < Math.min(3, Math.ceil(want / 35)) && this.affordJobs('coop') && this.build('coop', 24, 13, 10, `蛋不够（目标 ${Math.round(want)}/月）`)) return;
+    if (n('pigsty') < Math.min(3, Math.ceil(want / 30)) && this.affordJobs('pigsty') && this.build('pigsty', 31, 13, 10, `肉不够（目标 ${Math.round(want)}/月）`)) return;
   }
 
   // 茶与漆器：大宅以上要用，园第的条件
@@ -359,7 +364,7 @@ export class Bot {
     const noOp = hs.filter(h => (this.operaless.get(h.id) || 0) >= 6);
     if ((l6.length || (l5.length >= 6 && !op.length)) && (!op.length || (noOp.length >= 3 && op.length < 3 && staffed(op)))) {
       const [ci, cj] = this.centroid(op.length ? noOp : (l6.length ? l6 : l5));
-      if (this.build('opera', ci, cj, 10, op.length ? `${noOp.length} 户想看戏` : '园第要看戏')) noOp.forEach(h => this.operaless.set(h.id, 0));
+      if (this.build('opera', ci, cj, 10, op.length ? `${noOp.length} 户想看戏` : '园第要看戏') || this.build('opera', ci, cj, 20, '园第要看戏（附近没空地，往外找）')) noOp.forEach(h => this.operaless.set(h.id, 0));
     }
   }
 
@@ -428,10 +433,10 @@ export class Bot {
     T.silk = silk > (push ? 50 : 140) ? { mode: 'export', keep: push ? 30 : 80 } : rich4 >= 2 && s.avgStats(3).prod.silk < 8 ? { mode: 'import', keep: 40 } : { mode: 'none', keep: 60 };
     T.food = food > (push ? 500 : 900) ? { mode: 'export', keep: push ? 350 : 500 } : { mode: 'none', keep: 300 };
     // 茶、漆器、鱼肉：多了就卖；第四阶段自产不够时向商队进口补缺
-    for (const g of ['tea', 'lacquer', 'fish', 'meat']) {
+    for (const g of ['tea', 'lacquer', 'fish', 'meat', 'milk', 'egg']) {
       const have = s.storageStock(g);
       T[g] = have > 160 ? { mode: 'export', keep: 100 }
-        : s.stage >= 3 && s.money > 3000 && this.B(g === 'tea' ? 'teagarden' : g === 'lacquer' ? 'lacquer' : g === 'fish' ? 'fishery' : 'pasture').length && have < 40 ? { mode: 'import', keep: 90 }
+        : s.stage >= 3 && s.money > 3000 && have < 40 && (['fish', 'meat', 'milk', 'egg'].includes(g) || this.B({ tea: 'teagarden', lacquer: 'lacquer' }[g]).length) ? { mode: 'import', keep: 90 }
         : { mode: 'none', keep: 60 };
     }
   }

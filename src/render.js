@@ -21,6 +21,8 @@ const lin = hex => new THREE.Color(hex);
 const mixC = (a, b, t) => a.clone().lerp(b, Math.min(1, Math.max(0, t)));
 const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
+const ANIMAL_SPEED = { buffalo: 0.12, pig: 0.1, sheep: 0.09, dog: 0.16, hen: 0.07, chicken: 0.07, duck: 0.05, goose: 0.06 };
+
 export class Renderer {
   constructor(canvas, world, sim) {
     this.world = world;
@@ -683,6 +685,7 @@ ${BRUSH_GLSL}`)
   }
 
   render(dt, rig) {
+    this.frameDt = dt;
     this.time += dt;
     if (this.dayCycle) this.dayTime = (this.dayTime + dt * this.sim.speed / DAY_SECONDS) % 1;
     this.tu.uTime.value = this.time;
@@ -711,6 +714,11 @@ ${BRUSH_GLSL}`)
         m.group.userData.crops.scale.set(1, 0.12 + 0.88 * gr, 1);
         m.group.userData.cropMat.color.setRGB(0.22 + 0.5 * gr * gr, 0.36 + 0.14 * gr, 0.12 - 0.02 * gr);
       }
+      if (m.b.type === 'meadow') {
+        const gr = m.b.growth || 0;
+        m.group.userData.crops.scale.set(1, 0.2 + 0.8 * gr, 1);
+        m.group.userData.cropMat.color.setRGB(0.4 + 0.35 * gr * gr, 0.55 + 0.1 * gr, 0.24 - 0.04 * gr);
+      }
     }
     this.syncWalkers();
 
@@ -729,11 +737,14 @@ ${BRUSH_GLSL}`)
   pileCounts(b) {
     const c = (v, per) => Math.ceil(Math.max(0, v - 0.01) / per);
     switch (b.type) {
-      case 'granary': return { food: c(b.food, 100), fish: c(b.fish, 15), meat: c(b.meat, 20) };
+      case 'granary': return { food: c(b.food, 100), fish: c(b.fish, 15), meat: c(b.meat, 20), milk: c(b.milk, 15), egg: c(b.egg, 20) };
       case 'warehouse': return { pottery: c(b.goods.pottery, 25), silk: c(b.goods.silk, 25), tea: c(b.goods.tea, 15), lacquer: c(b.goods.lacquer, 10), wood: c(b.goods.wood || 0, 20) };
       case 'lumber': return { wood: b.growth >= 1 ? 99 : Math.floor(b.growth * 6) };
       case 'fishery': return { fish: b.growth >= 1 ? 99 : Math.floor(b.growth * 6) };
-      case 'pasture': return { meat: b.growth >= 1 ? 99 : Math.floor(b.growth * 4) };
+      case 'pasture': return { hay: c(b.feed, 15), milk: c(b.milk, 10), meat: c(b.meat, 20) };
+      case 'pigsty': return { feed: c(b.feed, 12), meat: c(b.meat, 15) };
+      case 'coop': return { egg: c(b.egg, 10), feed: c(b.feed, 12) };
+      case 'meadow': return { hay: b.growth >= 1 ? 99 : 0 };
       case 'teagarden': return { tea: b.growth >= 1 ? 99 : Math.floor(b.growth * 4) };
       case 'grove': return { sap: b.growth >= 1 ? 99 : Math.floor(b.growth * 4) };
       case 'lacquer': return { sap: c(b.sap, 30), lacquer: c(b.out, 7), wood: c(b.wood, 8) };
@@ -794,9 +805,70 @@ ${BRUSH_GLSL}`)
     ud.flags = f;
   }
 
+  // ---------- 家禽家畜 ----------
+  animateAnimals(m, list) {
+    const b = m.b, dt = Math.min(0.1, this.frameDt || 0.016), show = this.nearView, run = this.sim.speed > 0;
+    // 牧场、猪圈、禽舍：圈里显示的头数就是存栏数
+    const shown = b.herd != null ? Math.min(list.length, Math.round(b.herd)) : list.length;
+    for (let idx = 0; idx < list.length; idx++) {
+      const a = list[idx], o = a.obj;
+      o.visible = show && idx < shown;
+      if (!o.visible) continue;
+      const st = a.st ||= { tx: o.position.x, tz: o.position.z, wait: Math.random() * 3, ph: Math.random() * 6, lane: 0, dir: 1, mode: '' };
+      const t = this.time + st.ph, legs = o.userData.legs, body = o.userData.body;
+      const speed = ANIMAL_SPEED[a.kind] || 0.08;
+      const bird = !legs.length;
+      let bounds = a.bounds, walking = false;
+      const pick = () => { st.tx = bounds[0] + Math.random() * (bounds[2] - bounds[0]); st.tz = bounds[1] + Math.random() * (bounds[3] - bounds[1]); };
+      const step = (tx, tz) => {
+        const dx = tx - o.position.x, dz = tz - o.position.z, d = Math.hypot(dx, dz);
+        const mv = speed * dt;
+        if (d <= mv) { o.position.x = tx; o.position.z = tz; return true; }
+        o.position.x += dx / d * mv; o.position.z += dz / d * mv;
+        let dr = Math.atan2(dx, dz) - o.rotation.y; dr = Math.atan2(Math.sin(dr), Math.cos(dr));
+        o.rotation.y += dr * Math.min(1, dt * 6);
+        return false;
+      };
+      if (a.mode === 'plough') {
+        // 耕种期：沿田垄来回犁地；其余时候在草棚边吃草
+        const till = (b.growth || 0) < 0.35 && (b.staff || 0) > 0;
+        if (o.userData.plough) o.userData.plough.visible = till;
+        if (till && run) {
+          if (st.mode !== 'till') { st.mode = 'till'; st.lane = 0; st.dir = 1; }
+          const laneZ = bounds[1] + 0.05 + st.lane * 0.22, xmax = laneZ < -0.45 ? 0.3 : bounds[2];
+          walking = true;
+          if (step(st.dir > 0 ? xmax : bounds[0], laneZ)) { st.dir *= -1; st.lane = (st.lane + 1) % 11; }
+        } else if (!till) {
+          bounds = [0.45, -0.42, 1.25, -0.15];
+          if (st.mode !== 'rest') { st.mode = 'rest'; st.wait = 0; pick(); }
+        }
+        if (till) { a.lastWalk = walking; this.poseAnimal(o, legs, body, t, walking, bird, false); continue; }
+      }
+      if (run) {
+        if (st.wait > 0) st.wait -= dt;
+        else {
+          walking = true;
+          if (step(st.tx, st.tz)) { st.wait = (a.mode === 'swim' ? 0.5 : 1) + Math.random() * 4; pick(); }
+        }
+      }
+      this.poseAnimal(o, legs, body, t, walking, bird, a.mode === 'swim');
+    }
+  }
+  // 腿前后摆（对角两条腿同相），停下时低头吃草 / 啄食；家禽走路一颠一颠，鸭子浮在水面上
+  poseAnimal(o, legs, body, t, walking, bird, swim) {
+    const f = bird ? 14 : 9;
+    legs.forEach((l, i) => { l.rotation.x = walking ? Math.sin(t * f + (i === 0 || i === 3 ? 0 : Math.PI)) * 0.45 : 0; });
+    if (swim) { o.position.y = 0.012 + Math.sin(t * 2) * 0.003; body.rotation.x = 0; return; }
+    if (bird) {
+      o.position.y = walking ? Math.abs(Math.sin(t * f)) * 0.006 : 0;
+      body.rotation.x = walking ? 0 : Math.max(0, Math.sin(t * 5)) * 0.7;
+    } else body.rotation.x = walking ? Math.sin(t * f * 2) * 0.02 : 0.12 + Math.sin(t * 0.8) * 0.04;
+  }
+
   syncBuilding(m) {
     const b = m.b, ud = m.group.userData;
     if (b.lvl) this.levelFlags(m);
+    if (ud.animals) this.animateAnimals(m, ud.animals);
     if (ud.piles) {
       const counts = this.pileCounts(b);
       for (const key in ud.piles) { const n = counts[key] || 0; ud.piles[key].forEach((p, i) => { p.visible = i < n; }); }
@@ -859,6 +931,11 @@ ${BRUSH_GLSL}`)
       g.position.set(p.x - N / 2, h, p.z - N / 2);
       g.userData.inner.position.y = bob;
       const ud = g.userData;
+      // 拉车的水牛、商队的驴：走路时迈腿
+      if (ud.animals) {
+        const walking = this.sim.speed > 0 && !(wk.phase === 'gone' && wk.depart > 7);
+        for (const an of ud.animals) an.userData.legs.forEach((l, i) => { l.rotation.x = walking ? Math.sin(this.time * 8 + wk.id + (i === 0 || i === 3 ? 0 : Math.PI)) * 0.4 : 0; });
+      }
       if (ud.cargo) for (const k in ud.cargo) ud.cargo[k].visible = wk.carry > 0 && wk.good === k;
       if (ud.fill) {
         const L = wk.load || {};

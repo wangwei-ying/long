@@ -182,6 +182,25 @@ const ITEM = {
     b.position.set(x, y, z); b.rotation.y = (k % 2) * 0.15; g.add(b); return b;
   },
   lacquer: (g, x, y, z, k = 0) => { const m = box(g, 0.1, 0.045, 0.075, k % 3 === 1 ? M.lacquerBlack : M.lacquerRed, x, y, z); m.rotation.y = (k % 2) * 0.2; return m; },
+  milk: (g, x, y, z) => {
+    const b = new THREE.Group();
+    add(b, cylGeo(0.028, 0.024, 0.06, 12), M.wood, 0, 0, 0);
+    add(b, cylGeo(0.025, 0.025, 0.004, 12), AM.white, 0, 0.056, 0);
+    b.position.set(x, y, z); g.add(b); return b;
+  },
+  egg: (g, x, y, z) => {
+    const b = new THREE.Group();
+    add(b, latheGeo('basket', [[0.0, 0], [0.03, 0.0], [0.042, 0.02], [0.045, 0.045], [0.04, 0.047], [0.036, 0.022], [0.0, 0.01]]), M.straw, 0, 0, 0);
+    for (const [ex, ez] of [[-0.012, 0], [0.012, 0.008], [0, -0.012], [0.004, 0.014]]) { const e = add(b, sphGeo(0.011), AM.white, ex, 0.042, ez); e.scale.set(1, 1.3, 1); }
+    b.position.set(x, y, z); g.add(b); return b;
+  },
+  hay: (g, x, y, z) => {
+    const b = new THREE.Group();
+    add(b, cylGeo(0.07, 0.075, 0.08, 14), M.hay, 0, 0, 0);
+    add(b, coneGeo(0.075, 0.07, 14), M.hay, 0, 0.08, 0);
+    b.position.set(x, y, z); g.add(b); return b;
+  },
+  feed: (g, x, y, z, k = 0) => { const m = add(g, sphGeo(0.045), M.clothOchre, x, y + 0.035, z); m.scale.set(1, 0.8, 0.75); m.rotation.y = k; return m; },
   sheaf: (g, x, y, z) => { const m = add(g, cylGeo(0.035, 0.05, 0.16, 16), M.straw, x, y, z); m.rotation.z = 0.08; return m; },
   grain: (g, x, y, z) => {
     const b = new THREE.Group();
@@ -230,10 +249,103 @@ function finish(g) {
   const keep = new Set();
   for (const list of Object.values(g.userData.piles || {})) for (const o of list) keep.add(o);
   for (const o of g.userData.activeOnly || []) keep.add(o);
+  for (const an of g.userData.animals || []) keep.add(an.obj);
   mergeStatic(g, keep);
   g.traverse(o => { if (o.isMesh && !o.userData.noShadow) { o.castShadow = true; o.receiveShadow = true; } });
   // 货堆初始隐藏（traverse 不改 visible）
   return g;
+}
+
+// ---------- 家禽家畜 ----------
+// 大牲口：身子合成一块，四条腿单独挂在髋部可前后摆；家禽：整只一起动（踱步、啄食）
+const AM = {
+  buffalo: std(0x4a4542, 0.85), horn: std(0xd8ccb0, 0.5), pig: std(0x2f2927, 0.8), snout: std(0xc89a8c, 0.7),
+  wool: D(std(0xe6dfcf, 1), 'plaster'), sheepFace: std(0x2e2a26, 0.8), dog: std(0xb88a4e, 0.85), dogDark: std(0x5a4230, 0.85),
+  donkey: std(0x6e665c, 0.85), belly: std(0xc8c0b0, 0.85), hen: std(0xa8602e, 0.8), white: std(0xeeeae0, 0.75),
+  comb: std(0xc8302a, 0.6), beak: std(0xd8962a, 0.5), duckHead: std(0x2f5a3a, 0.5), eye: std(0x141210, 0.3),
+};
+function legGeo(r, h) { return cached(`leg${r},${h}`, () => { const g = new THREE.CylinderGeometry(r * 0.8, r, h, 8); g.translate(0, -h / 2, 0); return g; }); }
+function ellip(g, r, sx, sy, sz, mat, x, y, z) { const m = add(g, sphGeo(r), mat, x, y, z); m.scale.set(sx, sy, sz); return m; }
+// 动物朝 +z 走
+export function makeAnimal(kind) {
+  const a = new THREE.Group(), body = new THREE.Group();
+  a.add(body);
+  const legs = [];
+  const leg = (r, h, mat, x, y, z) => { const m = add(a, legGeo(r, h), mat, x, y, z); legs.push(m); return m; };
+  let shadow = true;
+  if (kind === 'buffalo') {
+    ellip(body, 0.1, 0.85, 0.75, 1.55, AM.buffalo, 0, 0.15, 0);
+    ellip(body, 0.06, 0.9, 0.85, 1.1, AM.buffalo, 0, 0.19, 0.1);           // 肩峰
+    ellip(body, 0.048, 0.85, 0.85, 1.3, AM.buffalo, 0, 0.15, 0.2);          // 头
+    ellip(body, 0.03, 1.1, 0.8, 0.8, AM.buffalo, 0, 0.13, 0.26);            // 口鼻
+    for (const s of [-1, 1]) {
+      const h = add(body, cached('horn', () => { const t = new THREE.TorusGeometry(0.05, 0.009, 6, 12, Math.PI * 0.8); return t; }), AM.horn, s * 0.035, 0.19, 0.19);
+      h.rotation.set(0, s > 0 ? 0 : Math.PI, s * -0.2);
+      ellip(body, 0.012, 1, 1, 1, AM.eye, s * 0.035, 0.165, 0.245);
+    }
+    const tail = add(body, cylGeo(0.006, 0.004, 0.12, 6), AM.buffalo, 0, 0.08, -0.15); tail.rotation.x = 0.25;
+    for (const [x, z] of [[-0.045, 0.1], [0.045, 0.1], [-0.045, -0.1], [0.045, -0.1]]) leg(0.017, 0.11, AM.buffalo, x, 0.11, z);
+  } else if (kind === 'pig') {
+    ellip(body, 0.06, 0.95, 0.85, 1.45, AM.pig, 0, 0.065, 0);
+    ellip(body, 0.035, 1, 0.95, 1, AM.pig, 0, 0.07, 0.085);
+    add(body, cylGeo(0.016, 0.018, 0.02, 10), AM.snout, 0, 0.062, 0.11).rotation.x = Math.PI / 2;
+    for (const s of [-1, 1]) { const e = ellip(body, 0.016, 1, 0.4, 1.2, AM.pig, s * 0.025, 0.1, 0.08); e.rotation.z = s * 0.6; ellip(body, 0.006, 1, 1, 1, AM.eye, s * 0.02, 0.08, 0.11); }
+    ellip(body, 0.03, 1.2, 0.5, 1.4, AM.snout, 0, 0.035, 0);                // 粉肚皮
+    const tail = add(body, cached('pigtail', () => new THREE.TorusGeometry(0.01, 0.003, 5, 10, Math.PI * 1.5)), AM.pig, 0, 0.08, -0.085); tail.rotation.y = Math.PI / 2;
+    for (const [x, z] of [[-0.025, 0.045], [0.025, 0.045], [-0.025, -0.045], [0.025, -0.045]]) leg(0.011, 0.035, AM.pig, x, 0.035, z);
+  } else if (kind === 'sheep') {
+    for (const [x, y, z, r] of [[0, 0.085, 0, 0.055], [0.02, 0.095, 0.04, 0.04], [-0.02, 0.095, -0.04, 0.042], [0, 0.1, 0, 0.045], [0.025, 0.08, -0.02, 0.04], [-0.025, 0.08, 0.02, 0.04]]) ellip(body, r, 1, 0.9, 1.1, AM.wool, x, y, z);
+    ellip(body, 0.026, 0.8, 0.9, 1.3, AM.sheepFace, 0, 0.1, 0.075);
+    for (const s of [-1, 1]) { const e = ellip(body, 0.012, 1.4, 0.5, 0.8, AM.sheepFace, s * 0.025, 0.11, 0.065); e.rotation.z = s * -0.4; }
+    for (const [x, z] of [[-0.022, 0.035], [0.022, 0.035], [-0.022, -0.035], [0.022, -0.035]]) leg(0.007, 0.05, AM.sheepFace, x, 0.05, z);
+  } else if (kind === 'dog') {
+    ellip(body, 0.04, 0.8, 0.8, 1.6, AM.dog, 0, 0.075, 0);
+    ellip(body, 0.026, 0.95, 1, 1.15, AM.dog, 0, 0.105, 0.065);
+    ellip(body, 0.014, 0.9, 0.8, 1.3, AM.dogDark, 0, 0.097, 0.09);
+    for (const s of [-1, 1]) { const e = add(body, coneGeo(0.01, 0.025, 4), AM.dog, s * 0.015, 0.12, 0.06); e.rotation.z = s * -0.25; }
+    const tail = add(body, cached('dogtail', () => new THREE.TorusGeometry(0.018, 0.006, 5, 10, Math.PI * 1.3)), AM.dog, 0, 0.1, -0.06); tail.rotation.y = Math.PI / 2; tail.rotation.z = 0.6;
+    for (const [x, z] of [[-0.016, 0.035], [0.016, 0.035], [-0.016, -0.035], [0.016, -0.035]]) leg(0.008, 0.055, AM.dog, x, 0.055, z);
+  } else if (kind === 'donkey') {
+    ellip(body, 0.06, 0.8, 0.8, 1.6, AM.donkey, 0, 0.13, 0);
+    const neck = add(body, cylGeo(0.022, 0.03, 0.08, 10), AM.donkey, 0, 0.15, 0.08); neck.rotation.x = 0.7;
+    ellip(body, 0.03, 0.8, 0.85, 1.4, AM.donkey, 0, 0.2, 0.12);
+    ellip(body, 0.018, 1, 0.9, 1, AM.belly, 0, 0.19, 0.155);
+    for (const s of [-1, 1]) { const e = add(body, coneGeo(0.008, 0.05, 6), AM.donkey, s * 0.013, 0.22, 0.105); e.rotation.z = s * -0.25; e.rotation.x = -0.3; }
+    const tail = add(body, cylGeo(0.004, 0.003, 0.08, 6), AM.donkey, 0, 0.1, -0.09); tail.rotation.x = 0.3;
+    for (const [x, z] of [[-0.025, 0.06], [0.025, 0.06], [-0.025, -0.06], [0.025, -0.06]]) leg(0.01, 0.1, AM.donkey, x, 0.1, z);
+  } else if (kind === 'hen' || kind === 'chicken') {
+    const mat = kind === 'hen' ? AM.hen : AM.white;
+    ellip(body, 0.028, 0.85, 0.85, 1.15, mat, 0, 0.035, 0);
+    ellip(body, 0.016, 1, 1, 1, mat, 0, 0.06, 0.022);
+    const tail = ellip(body, 0.016, 0.5, 1.1, 0.9, mat, 0, 0.05, -0.028); tail.rotation.x = -0.5;
+    ellip(body, 0.008, 0.5, 1, 1.2, AM.comb, 0, 0.075, 0.022);
+    add(body, coneGeo(0.005, 0.012, 4), AM.beak, 0, 0.058, 0.04).rotation.x = Math.PI / 2;
+    for (const s of [-1, 1]) add(body, cylGeo(0.0025, 0.0025, 0.012, 4), AM.beak, s * 0.008, 0, 0);
+    shadow = false;
+  } else if (kind === 'duck' || kind === 'goose') {
+    const goose = kind === 'goose';
+    ellip(body, goose ? 0.04 : 0.03, 0.85, 0.7, 1.35, AM.white, 0, goose ? 0.04 : 0.025, 0);
+    if (goose) { const n = add(body, cylGeo(0.009, 0.012, 0.07, 8), AM.white, 0, 0.06, 0.035); n.rotation.x = 0.25; }
+    ellip(body, goose ? 0.017 : 0.016, 1, 1, 1.15, goose ? AM.white : AM.duckHead, 0, goose ? 0.13 : 0.05, goose ? 0.052 : 0.032);
+    ellip(body, 0.008, 1.1, 0.5, 1.8, AM.beak, 0, goose ? 0.127 : 0.047, goose ? 0.072 : 0.05);
+    if (goose) ellip(body, 0.006, 1, 1, 1, AM.beak, 0, 0.14, 0.064);
+    const tail = ellip(body, 0.012, 1, 0.6, 1, AM.white, 0, goose ? 0.05 : 0.035, goose ? -0.045 : -0.035); tail.rotation.x = -0.5;
+    shadow = false;
+  }
+  mergeStatic(body);
+  a.traverse(o => { if (o.isMesh) { o.castShadow = shadow; o.receiveShadow = false; o.userData.noShadow = !shadow; } });
+  a.userData.legs = legs;
+  a.userData.body = body;
+  a.userData.kind = kind;
+  return a;
+}
+// 往建筑里放一只会动的动物：bounds 是它活动的范围（建筑局部坐标 [x0, z0, x1, z1]）
+function animal(g, kind, x, z, bounds, mode = 'wander', ry = 0) {
+  const a = makeAnimal(kind);
+  a.position.set(x, 0, z); a.rotation.y = ry;
+  g.add(a);
+  (g.userData.animals ||= []).push({ obj: a, kind, bounds, mode });
+  return a;
 }
 
 // ---------- 民居 ----------
@@ -253,6 +365,8 @@ function makeHut() {
   box(g, 0.1, 0.18, 0.012, M.door, 0.06, 0, 0.17);
   box(g, 0.14, 0.06, 0.09, M.wood, -0.3, 0, 0.25);
   cyl(g, 0.045, 0.04, 0.08, 8, M.wood, 0.3, 0, 0.27);
+  animal(g, 'hen', -0.15, 0.32, [-0.38, 0.22, 0.2, 0.44]);
+  animal(g, 'chicken', 0.1, 0.36, [-0.3, 0.24, 0.25, 0.44], 'wander', 2);
   return finish(g);
 }
 
@@ -271,6 +385,8 @@ function makeTileHouse() {
   cyl(g, 0.06, 0.05, 0.09, 10, M.bronze, 0.33, 0, 0.32);
   cyl(g, 0.035, 0.028, 0.05, 8, M.earth, -0.3, 0, 0.3);
   g.add(foliageSprite(0, 0.08, -0.3, 0.08, 0.3));
+  animal(g, 'hen', -0.1, 0.36, [-0.25, 0.3, 0.22, 0.45]);
+  animal(g, 'hen', 0.15, 0.4, [-0.2, 0.32, 0.22, 0.45], 'wander', 1.5);
   return finish(g);
 }
 
@@ -300,6 +416,7 @@ function makeCourtyard() {
   cyl(g, 0.016, 0.026, 0.24, 12, M.wood, -0.24, 0, 0.18);
   g.add(foliageSprite(0, 0.2, -0.25, 0.32, 0.18));
   g.add(foliageSprite(0, 0.15, -0.18, 0.27, 0.2));
+  animal(g, 'dog', -0.05, 0.3, [-0.15, 0.05, 0.12, 0.36]);
   return finish(g);
 }
 
@@ -365,6 +482,16 @@ function makeFarm() {
   box(g, 0.2, 0.08, 0.12, M.straw, 0.55, 0, -1.15);
   lay(g, 'harvest', 'sheaf', 6, 0.55, 0, -0.62, 3, 0.11, 0.12);
   spot(g, -0.8, -0.3, 0.3, 'hoe'); spot(g, 0.1, 0.6, -0.5, 'hoe'); spot(g, -0.4, 0.95, 2.6, 'hoe'); spot(g, 0.7, 0.1, 1.2, 'hoe'); spot(g, -0.9, 0.5, 0.0, 'hoe'); spot(g, 0.3, -0.3, 3.0, 'hoe');
+  // 水牛拉犁：农夫扶犁跟在后面。耕种期来回犁地，其余时候在草棚边吃草
+  const ox = animal(g, 'buffalo', 0.9, -0.3, [-1.25, -1.25, 1.25, 1.25], 'plough');
+  const plough = new THREE.Group();
+  const beam = box(plough, 0.012, 0.012, 0.22, M.wood, 0, 0.09, -0.2); beam.rotation.x = -0.25;
+  box(plough, 0.12, 0.01, 0.012, M.wood, 0, 0.13, -0.1);
+  const share = box(plough, 0.03, 0.04, 0.05, M.bronze, 0, 0.0, -0.3); share.rotation.x = 0.5;
+  const farmer = makeWalker('hoe'); farmer.position.set(0, 0, -0.42); plough.add(farmer);
+  ox.add(plough); ox.userData.plough = plough;
+  animal(g, 'hen', 0.9, -0.55, [0.5, -0.6, 1.3, -0.45]);
+  animal(g, 'chicken', 1.1, -0.5, [0.5, -0.6, 1.3, -0.45], 'wander', 3);
   finish(g);
   g.userData.crops = cropGroup;
   g.userData.cropMat = cropMat;
@@ -390,7 +517,11 @@ function makeGranary() {
   for (const x of [0.7, 0.86]) box(g, 0.02, 0.32, 0.02, M.wood, x, 0.08, 0.15);
   box(g, 0.2, 0.015, 0.015, M.wood, 0.78, 0.38, 0.15);
   lay(g, 'meat', 'meat', 4, 0.72, 0.28, 0.15, 4, 0.05, 0);
+  lay(g, 'milk', 'milk', 4, 0.62, 0.08, 0.45, 2, 0.08, 0.08);
+  lay(g, 'egg', 'egg', 3, -0.85, 0.08, 0.62, 3, 0.1, 0);
   spot(g, -0.15, 0.62, Math.PI, 'carry'); spot(g, 0.25, 0.05, 0.3, 'work');
+  animal(g, 'hen', 0.3, 0.7, [0.05, 0.6, 0.6, 0.85]);
+  animal(g, 'chicken', 0.45, 0.75, [0.05, 0.6, 0.6, 0.85], 'wander', 2.4);
   return finish(g);
 }
 
@@ -477,6 +608,7 @@ function makeGarden() {
     g.add(foliageSprite(3, 0.12 + Math.random() * 0.05, bx, h - 0.04, bz));
   }
   for (let k = 0; k < 4; k++) box(g, 0.08, 0.012, 0.06, M.paving, 0.06 - k * 0.05, 0, 0.42 - k * 0.12);
+  animal(g, 'duck', -0.18, 0.12, [-0.32, 0.04, 0.0, 0.24], 'swim');
   return finish(g);
 }
 
@@ -519,6 +651,7 @@ function makeMansion() {
   }
   cyl(g, 0.014, 0.022, 0.22, 12, M.wood, 0, 0, 0.2);
   g.add(foliageSprite(0, 0.15, 0, 0.3, 0.2));
+  animal(g, 'dog', 0.08, 0.32, [-0.12, 0.05, 0.15, 0.36]);
   return finish(g);
 }
 function makeGrandHouse() {
@@ -533,6 +666,7 @@ function makeGrandHouse() {
   const rk = add(g, rockGeo(0.05, 5), M.lionStone, -0.3, 0.07, 0.3); rk.scale.set(0.8, 1.6, 0.7);
   for (let k = 0; k < 4; k++) { const bx = -0.36 + k * 0.03, bz = -0.02 + (k % 2) * 0.04; cyl(g, 0.006, 0.008, 0.3, 8, M.bamboo, bx, 0, bz); g.add(foliageSprite(3, 0.09, bx, 0.28, bz)); }
   lanternPair(g, -0.2, 0.2, 0.31, 0.0);
+  animal(g, 'dog', 0.1, 0.3, [-0.05, 0.05, 0.18, 0.36]);
   return finish(g);
 }
 
@@ -779,45 +913,119 @@ function makeFishery() {
 }
 
 // ---------- 牧场：栅栏、猪舍、猪、草料 ----------
-function pig(g, x, z, ry) {
-  const p = new THREE.Group();
-  const body = add(p, sphGeo(0.07), M.pig, 0, 0.075, 0); body.scale.set(0.85, 0.75, 1.35);
-  const head = add(p, sphGeo(0.04), M.pig, 0, 0.08, 0.1); head.scale.set(0.95, 0.9, 1.1);
-  cyl(p, 0.018, 0.018, 0.02, 10, M.fat, 0, 0.07, 0.135).rotation.x = Math.PI / 2;
-  for (const [lx, lz] of [[-0.03, 0.05], [0.03, 0.05], [-0.03, -0.05], [0.03, -0.05]]) cyl(p, 0.01, 0.01, 0.04, 6, M.pig, lx, 0, lz);
-  p.position.set(x, 0.02, z); p.rotation.y = ry;
-  g.add(p);
+// ---------- 畜牧：牧场、猪圈、禽舍、草场 ----------
+// 圈里摆好一批动物位，渲染时按存栏头数显示前 N 只
+function fence(g, w, d, h = 0.18, gap = 0.3, mat = M.wood) {
+  const posts = (x0, z0, x1, z1) => {
+    const n = Math.max(2, Math.round(Math.hypot(x1 - x0, z1 - z0) / 0.14));
+    for (let k = 0; k <= n; k++) { const t = k / n, x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t; if (Math.abs(x) < gap / 2 && z > 0) continue; box(g, 0.022, h, 0.022, mat, x, 0, z); }
+  };
+  posts(-w / 2, -d / 2, w / 2, -d / 2); posts(-w / 2, -d / 2, -w / 2, d / 2); posts(w / 2, -d / 2, w / 2, d / 2); posts(-w / 2, d / 2, w / 2, d / 2);
+  for (const y of [h * 0.4, h * 0.82]) {
+    box(g, w, 0.014, 0.014, mat, 0, y, -d / 2); box(g, 0.014, 0.014, d, mat, -w / 2, y, 0); box(g, 0.014, 0.014, d, mat, w / 2, y, 0);
+    const side = (w - gap) / 2;
+    box(g, side, 0.014, 0.014, mat, -w / 2 + side / 2, y, d / 2); box(g, side, 0.014, 0.014, mat, w / 2 - side / 2, y, d / 2);
+  }
 }
 function makePasture() {
   const g = new THREE.Group();
-  box(g, 1.8, 0.02, 1.8, M.dirt, 0, 0, 0);
-  // 栅栏
-  const F = 0.85;
-  for (let k = 0; k <= 12; k++) {
-    const t = -F + k * (2 * F / 12);
-    box(g, 0.025, 0.18, 0.025, M.wood, t, 0, -F); box(g, 0.025, 0.18, 0.025, M.wood, -F, 0, t); box(g, 0.025, 0.18, 0.025, M.wood, F, 0, t);
-    if (Math.abs(t) > 0.15) box(g, 0.025, 0.18, 0.025, M.wood, t, 0, F);
-  }
-  for (const y of [0.07, 0.14]) {
-    box(g, 2 * F, 0.016, 0.016, M.wood, 0, y, -F); box(g, 0.016, 0.016, 2 * F, M.wood, -F, y, 0); box(g, 0.016, 0.016, 2 * F, M.wood, F, y, 0);
-    box(g, F - 0.15, 0.016, 0.016, M.wood, -(F + 0.15) / 2, y, F); box(g, F - 0.15, 0.016, 0.016, M.wood, (F + 0.15) / 2, y, F);
-  }
-  // 猪舍
-  box(g, 0.8, 0.26, 0.42, M.earth, -0.3, 0.02, -0.55);
-  roof(g, 0.8, 0.42, 0.18, M.thatch, M.earth, -0.3, 0.28, -0.55, { over: 0.07, thick: 0.05, lift: 0, p: 1.1, ridge: false });
-  for (const x of [-0.55, -0.3, -0.05]) box(g, 0.14, 0.14, 0.012, M.soot, x, 0.02, -0.335);
-  // 食槽、草垛
-  box(g, 0.5, 0.06, 0.1, M.wood, 0.25, 0.02, -0.1);
-  box(g, 0.46, 0.02, 0.06, M.hay, 0.25, 0.07, -0.1);
-  add(g, coneGeo(0.18, 0.3, 14), M.hay, 0.55, 0.02, -0.55);
-  cyl(g, 0.18, 0.2, 0.12, 14, M.hay, 0.55, 0.02, -0.55);
-  pig(g, -0.4, 0.1, 0.4); pig(g, -0.1, 0.35, 2.4); pig(g, 0.3, 0.15, -1.2); pig(g, 0.15, 0.55, 1.0); pig(g, -0.5, 0.5, -2.2);
-  // 腌肉架
-  for (const x of [0.45, 0.75]) box(g, 0.02, 0.34, 0.02, M.wood, x, 0, 0.55);
-  box(g, 0.34, 0.014, 0.014, M.wood, 0.6, 0.34, 0.55);
-  lay(g, 'meat', 'meat', 4, 0.5, 0.22, 0.55, 4, 0.07, 0);
-  spot(g, 0.25, 0.05, Math.PI, 'work'); spot(g, 0.0, 0.62, 0.5, 'carry'); spot(g, -0.6, -0.2, 0.2, 'work');
+  box(g, 1.8, 0.012, 1.8, M.crop, 0, 0, 0);
+  fence(g, 1.72, 1.72, 0.2, 0.34);
+  // 牛棚：草顶、木柱、食槽
+  for (const [x, z] of [[-0.82, -0.82], [-0.1, -0.82], [-0.82, -0.42], [-0.1, -0.42]]) box(g, 0.03, 0.3, 0.03, M.wood, x, 0, z);
+  roof(g, 0.8, 0.52, 0.18, M.thatch, null, -0.46, 0.3, -0.62, { over: 0.07, thick: 0.05, lift: 0, p: 1.1, ridge: false });
+  box(g, 0.66, 0.06, 0.1, M.wood, -0.46, 0.02, -0.4);
+  // 草垛（草料多少）、奶桶、腌肉架
+  lay(g, 'hay', 'hay', 4, 0.25, 0.012, -0.62, 4, 0.17, 0);
+  lay(g, 'milk', 'milk', 6, -0.7, 0.012, 0.55, 3, 0.08, 0.09);
+  for (const x of [0.5, 0.78]) box(g, 0.02, 0.32, 0.02, M.wood, x, 0, 0.72);
+  box(g, 0.32, 0.014, 0.014, M.wood, 0.64, 0.32, 0.72);
+  lay(g, 'meat', 'meat', 4, 0.54, 0.2, 0.72, 4, 0.07, 0);
+  // 水牛与羊（按存栏显示）
+  const pen = [-0.78, -0.3, 0.75, 0.6];
+  for (let k = 0; k < 12; k++) animal(g, k % 2 ? 'sheep' : 'buffalo', -0.6 + (k % 4) * 0.4, -0.15 + Math.floor(k / 4) * 0.25, pen, 'wander', k * 1.3);
+  spot(g, -0.5, -0.25, Math.PI, 'carry'); spot(g, -0.55, 0.4, 0.4, 'work'); spot(g, 0.3, -0.4, 0.2, 'carry');
   return finish(g);
+}
+const MUD = std(0x5a4430, 0.35);
+function makePigsty() {
+  const g = new THREE.Group();
+  box(g, 1.8, 0.012, 1.8, M.dirt, 0, 0, 0);
+  // 泥塘
+  const mud = cyl(g, 0.2, 0.2, 0.006, 20, MUD, 0.35, 0.012, 0.4); mud.scale.set(1.3, 1, 0.8);
+  // 砖砌猪舍：瓦顶，一排栏口
+  box(g, 1.5, 0.22, 0.42, M.plaster, 0, 0.012, -0.62);
+  roof(g, 1.5, 0.42, 0.16, M.tile, M.plaster, 0, 0.23, -0.62, { over: 0.07, lift: 0.015, corner: 0.03, flare: 0.02, ornScale: 0.5 });
+  for (let k = 0; k < 5; k++) box(g, 0.16, 0.12, 0.012, M.soot, -0.6 + k * 0.3, 0.012, -0.405);
+  // 矮墙围出猪场
+  const wall = (w, d, x, z) => { box(g, w, 0.12, d, M.plinth, x, 0, z); };
+  wall(1.7, 0.05, 0, 0.84); wall(0.05, 1.3, -0.84, 0.17); wall(0.05, 1.3, 0.84, 0.17);
+  // 食槽、饲料袋、腌肉
+  box(g, 0.7, 0.05, 0.09, M.stone, -0.3, 0.012, -0.28);
+  box(g, 0.64, 0.02, 0.05, M.straw, -0.3, 0.05, -0.28);
+  lay(g, 'feed', 'feed', 4, 0.5, 0.012, -0.3, 2, 0.12, 0.1);
+  for (const x of [-0.75, -0.5]) box(g, 0.02, 0.3, 0.02, M.wood, x, 0, 0.6);
+  box(g, 0.28, 0.014, 0.014, M.wood, -0.62, 0.3, 0.6);
+  lay(g, 'meat', 'meat', 4, -0.72, 0.18, 0.6, 4, 0.07, 0);
+  const pen = [-0.7, -0.2, 0.72, 0.7];
+  for (let k = 0; k < 12; k++) animal(g, 'pig', -0.55 + (k % 4) * 0.35, -0.1 + Math.floor(k / 4) * 0.25, pen, 'wander', k * 1.7);
+  spot(g, -0.3, -0.15, Math.PI, 'carry'); spot(g, 0.4, -0.15, 2.5, 'work');
+  return finish(g);
+}
+function makeCoop() {
+  const g = new THREE.Group();
+  box(g, 0.94, 0.01, 0.94, M.dirt, 0, 0, 0);
+  // 高脚鸡舍 + 斜梯
+  for (const [x, z] of [[-0.38, -0.38], [-0.08, -0.38], [-0.38, -0.18], [-0.08, -0.18]]) box(g, 0.02, 0.12, 0.02, M.wood, x, 0, z);
+  box(g, 0.34, 0.16, 0.26, M.wood, -0.23, 0.12, -0.28);
+  roof(g, 0.34, 0.26, 0.1, M.thatch, M.wood, -0.23, 0.28, -0.28, { over: 0.04, thick: 0.03, lift: 0, p: 1.1, ridge: false });
+  box(g, 0.06, 0.06, 0.012, M.soot, -0.23, 0.16, -0.145);
+  const ramp = box(g, 0.07, 0.008, 0.22, M.wood, -0.23, 0.06, -0.04); ramp.rotation.x = 0.55;
+  // 竹篱笆小院、小水塘
+  fence(g, 0.88, 0.88, 0.1, 0.18, M.bamboo);
+  const pond = cyl(g, 0.15, 0.15, 0.008, 18, M.pond, 0.22, 0.01, 0.2); pond.scale.set(1.2, 1, 0.9);
+  // 蛋篮、饲料
+  lay(g, 'egg', 'egg', 3, 0.15, 0.01, -0.3, 3, 0.1, 0);
+  lay(g, 'feed', 'feed', 2, -0.35, 0.01, 0.3, 2, 0.11, 0);
+  const kinds = ['hen', 'chicken', 'duck', 'hen', 'goose', 'chicken', 'hen', 'duck', 'chicken', 'hen', 'goose', 'hen'];
+  kinds.forEach((k, i) => {
+    const swim = k === 'duck' || k === 'goose';
+    animal(g, k, swim ? 0.15 + (i % 3) * 0.06 : -0.3 + (i % 4) * 0.12, swim ? 0.15 + (i % 2) * 0.08 : 0.05 + Math.floor(i / 4) * 0.1,
+      swim ? [0.08, 0.1, 0.36, 0.3] : [-0.4, -0.05, 0.38, 0.4], swim && i % 2 ? 'swim' : 'wander', i);
+  });
+  spot(g, 0.05, -0.2, 0.5, 'work');
+  return finish(g);
+}
+function makeMeadow() {
+  const g = new THREE.Group();
+  box(g, 1.8, 0.012, 1.8, M.dirt, 0, 0, 0);
+  const grassMat = std(0x7f9a48, 0.95); grassMat.side = THREE.DoubleSide;
+  const geo = cached('grassTuft', () => {
+    const parts = [];
+    for (let k = 0; k < 6; k++) {
+      const p = new THREE.ConeGeometry(0.03, 0.22, 3, 1, true); p.translate(0, 0.11, 0);
+      p.rotateZ((Math.sin(k * 3.1) * 0.35)); p.rotateY(k * 1.05); p.translate(Math.cos(k * 2.3) * 0.03, 0, Math.sin(k * 2.3) * 0.03);
+      parts.push(p);
+    }
+    return mergeGeos(parts);
+  });
+  const pts = [];
+  for (let r = 0; r < 10; r++) for (let c = 0; c < 10; c++) { const x = -0.82 + c * 0.18 + (r % 2) * 0.06, z = -0.82 + r * 0.18; if (x > 0.3 && z > 0.3) continue; pts.push([x, z]); }
+  const grass = new THREE.InstancedMesh(geo, grassMat, pts.length);
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), p = new THREE.Vector3();
+  pts.forEach(([x, z], i) => { const k = 0.8 + Math.random() * 0.5; q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.random() * 6); m4.compose(p.set(x, 0, z), q, sc.set(k, k, k)); grass.setMatrixAt(i, m4); });
+  grass.castShadow = true;
+  const crops = new THREE.Group(); crops.add(grass); g.add(crops);
+  // 晒草架 + 草垛
+  for (const x of [0.4, 0.8]) box(g, 0.02, 0.26, 0.02, M.wood, x, 0, 0.45);
+  box(g, 0.44, 0.012, 0.012, M.wood, 0.6, 0.24, 0.45);
+  box(g, 0.4, 0.1, 0.02, M.hay, 0.6, 0.12, 0.46);
+  lay(g, 'hay', 'hay', 3, 0.45, 0.012, 0.72, 3, 0.16, 0);
+  spot(g, -0.5, -0.4, 0.4, 'hoe'); spot(g, 0.0, 0.1, -0.8, 'hoe'); spot(g, 0.6, 0.6, 2.8, 'carry');
+  finish(g);
+  g.userData.crops = crops;
+  g.userData.cropMat = grassMat;
+  return g;
 }
 
 // ---------- 茶园：梯田上一行行茶丛、焙茶亭 ----------
@@ -1000,6 +1208,8 @@ function makePond() {
     if (k % 3 === 0) { const f = add(g, sphGeo(0.025), M.lotus, x + 0.01, 0.045, z); f.scale.set(1, 1.2, 1); }
   }
   add(g, rockGeo(0.07, 11), M.lionStone, 0.3, 0.05, 0.28).scale.set(0.9, 1.5, 0.8);
+  animal(g, 'duck', -0.2, 0.1, [-0.32, -0.12, 0.12, 0.2], 'swim');
+  animal(g, 'duck', 0.0, -0.02, [-0.32, -0.12, 0.12, 0.2], 'swim', 2);
   return finish(g);
 }
 function makeBamboo() {
@@ -1137,6 +1347,9 @@ export function makeBuilding(type, level = 0, size = 1) {
   switch (type) {
     case 'house': return [makeLot, makeHut, makeTileHouse, makeCourtyard, makeMansion, makeGrandHouse, makeGardenEstate, makeClanHouse][level]();
     case 'fishery': return makeFishery();
+    case 'meadow': return makeMeadow();
+    case 'pigsty': return makePigsty();
+    case 'coop': return makeCoop();
     case 'lumber': return makeLumber();
     case 'pasture': return makePasture();
     case 'teagarden': return makeTeagarden();
@@ -1191,7 +1404,7 @@ export function makeWalker(kind) {
   if (kind === 'immigrant') { const b = add(inner, sphGeo(0.042), M.clothOchre, 0, 0.11, -0.06); b.scale.set(1, 0.85, 0.75); }
   if (kind === 'porter' || kind === 'peddler') {
     const pole = add(inner, cylGeo(0.005, 0.005, 0.3, 10), M.wood, -0.15, 0.17, 0); pole.rotation.z = -Math.PI / 2;
-    const fill = { food: [], pottery: [], silk: [], fish: [], meat: [], tea: [], lacquer: [] };
+    const fill = { food: [], pottery: [], silk: [], fish: [], meat: [], tea: [], lacquer: [], milk: [], egg: [] };
     for (const x of [-0.13, 0.13]) {
       add(inner, cylGeo(0.0015, 0.0015, 0.08, 6), M.wood, x, 0.09, 0);
       add(inner, latheGeo('basket', [[0.0, 0], [0.03, 0.0], [0.042, 0.02], [0.045, 0.045], [0.04, 0.047], [0.036, 0.022], [0.0, 0.01]]), M.straw, x, 0.045, 0);
@@ -1202,21 +1415,24 @@ export function makeWalker(kind) {
       const me = add(inner, sphGeo(0.04), M.meat, x, 0.09, 0); me.scale.set(1, 0.5, 1); fill.meat.push(me);
       const te = add(inner, sphGeo(0.04), M.teaLeaf, x, 0.09, 0); te.scale.set(1, 0.5, 1); fill.tea.push(te);
       const lq = box(inner, 0.07, 0.035, 0.05, M.lacquerRed, x, 0.08, 0); fill.lacquer.push(lq);
+      const mk = add(inner, cylGeo(0.03, 0.03, 0.004, 10), AM.white, x, 0.09, 0); fill.milk.push(mk);
+      const eg = add(inner, sphGeo(0.03), AM.white, x, 0.085, 0); eg.scale.set(1, 0.5, 1); fill.egg.push(eg);
     }
     for (const k in fill) fill[k].forEach(m => { m.visible = false; });
     g.userData.fill = fill;
   }
   if (kind === 'caravan') {
-    const donkey = new THREE.Group();
-    const body = add(donkey, sphGeo(0.06), M.dirt, 0, 0.13, 0); body.scale.set(0.8, 0.75, 1.6);
-    const head = add(donkey, sphGeo(0.03), M.dirt, 0, 0.19, 0.11); head.scale.set(0.8, 0.9, 1.4);
-    for (const sx of [-1, 1]) add(donkey, coneGeo(0.01, 0.04, 8), M.dirt, sx * 0.015, 0.21, 0.1);
-    for (const [x, z] of [[-0.025, 0.06], [0.025, 0.06], [-0.025, -0.06], [0.025, -0.06]]) cyl(donkey, 0.008, 0.01, 0.1, 8, M.dirt, x, 0, z);
-    for (const sx of [-1, 1]) { const pk = add(donkey, sphGeo(0.04), M.clothOchre, sx * 0.06, 0.15, 0); pk.scale.set(0.7, 1, 1.1); }
-    donkey.position.set(0.12, 0, 0.1);
-    inner.add(donkey);
+    const donkey = makeAnimal('donkey');
+    for (const sx of [-1, 1]) { const pk = add(donkey.userData.body, sphGeo(0.04), M.clothOchre, sx * 0.06, 0.16, 0); pk.scale.set(0.7, 1, 1.1); pk.castShadow = true; }
+    donkey.position.set(0.14, 0, 0.12);
+    g.add(donkey);
+    (g.userData.animals ||= []).push(donkey);
   }
   if (kind === 'cart' || kind === 'hauler') {
+    // 水牛拉车：牛在前，车居中，人跟在后面
+    const ox = makeAnimal('buffalo'); ox.position.set(0, 0, 0.5); ox.scale.setScalar(0.85); g.add(ox);
+    (g.userData.animals ||= []).push(ox);
+    for (const x of [-0.06, 0.06]) box(inner, 0.008, 0.008, 0.26, M.wood, x, 0.08, 0.33);
     box(inner, 0.16, 0.05, 0.13, M.wood, 0, 0.05, 0.15);
     const cargo = {};
     const grp = k => { const c = new THREE.Group(); c.visible = false; inner.add(c); cargo[k] = c; return c; };
@@ -1229,6 +1445,9 @@ export function makeWalker(kind) {
     c = grp('tea'); for (const x of [-0.04, 0.04]) { const m = add(c, sphGeo(0.04), M.teaLeaf, x, 0.11, 0.15); m.scale.set(0.9, 0.6, 1.1); }
     c = grp('sap'); for (const x of [-0.04, 0.04]) { cyl(c, 0.03, 0.026, 0.06, 12, M.wood, x, 0.075, 0.15); cyl(c, 0.026, 0.026, 0.004, 12, M.lacquerBlack, x, 0.133, 0.15); }
     c = grp('lacquer'); [M.lacquerRed, M.lacquerBlack, M.lacquerRed].forEach((m, k) => box(c, 0.11, 0.035, 0.08, m, 0, 0.1 + k * 0.036, 0.15));
+    c = grp('milk'); for (const x of [-0.04, 0.04]) { cyl(c, 0.026, 0.022, 0.055, 12, M.wood, x, 0.075, 0.15); cyl(c, 0.023, 0.023, 0.004, 12, AM.white, x, 0.13, 0.15); }
+    c = grp('egg'); { const m = add(c, sphGeo(0.05), M.straw, 0, 0.1, 0.15); m.scale.set(1.2, 0.5, 0.9); for (const x of [-0.02, 0.02]) add(c, sphGeo(0.012), AM.white, x, 0.125, 0.15); }
+    c = grp('hay'); { const m = box(c, 0.13, 0.07, 0.11, M.hay, 0, 0.075, 0.15); m.rotation.y = 0.1; }
     c = grp('wood'); for (const [x, y] of [[-0.03, 0.1], [0.03, 0.1], [0, 0.145]]) { const l = add(c, cylGeo(0.022, 0.022, 0.2, 10), M.wood, x, y, 0.15); l.rotation.x = Math.PI / 2; }
     g.userData.cargo = cargo;
     const wg = cached('wheel', () => { const c = new THREE.TorusGeometry(0.04, 0.008, 10, 28); c.rotateY(Math.PI / 2); return c; });
