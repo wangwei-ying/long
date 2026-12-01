@@ -302,6 +302,7 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
 .chain b { color: var(--indigo); font-weight: 600; padding: 1px 10px; background: rgba(36, 52, 78, .07); clip-path: polygon(5px 0, calc(100% - 5px) 0, 100% 50%, calc(100% - 5px) 100%, 5px 100%, 0 50%); }
 .keys { display: grid; grid-template-columns: auto 1fr; gap: 5px 14px; font-size: 13px; color: var(--muted); }
 .keys kbd { color: var(--indigo); font: 12px var(--font-body); padding: 1px 7px; border-bottom: 1px solid rgba(36, 52, 78, .35); justify-self: start; }
+.load-msg { margin: 14px 0 0; text-align: center; color: var(--indigo); font-size: 13px; min-height: 1em; }
 .primary, .secondary { display: block; width: 100%; border: 0; cursor: pointer; clip-path: polygon(14px 0, calc(100% - 14px) 0, 100% 50%, calc(100% - 14px) 100%, 14px 100%, 0 50%); transition: filter .15s; }
 .primary { margin-top: 20px; padding: 11px; background: linear-gradient(180deg, #bd472f, #8e281b); color: #f8ead0; font: 20px/1.2 var(--font-plaque); letter-spacing: .3em; }
 .secondary { margin-top: 8px; padding: 9px; background: linear-gradient(180deg, #2f3e58, #1d2739); color: var(--gold-hi); font: 14px/1.3 var(--font-body); letter-spacing: .04em; }
@@ -425,7 +426,6 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
         <button class="vrow" id="opt-paint"><i class="vic"><svg class="i" viewBox="0 0 24 24"><path d="M20.5 3.5l-8.6 8.6"/><path d="M11.4 11.6c-3-1-6.4.8-6.4 4.2 0 1.8-.9 3-2 3.7 4.2 1.3 9.6.2 9.6-4.6 0-1.3-.4-2.4-1.2-3.3z"/></svg></i><span>画风</span><b id="paint-val"></b></button>
         <button class="vrow" id="opt-day"><i class="vic"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.5 1.5M17.2 17.2l1.5 1.5M5.3 18.7l1.5-1.5M17.2 6.8l1.5-1.5"/></svg></i><span>昼夜</span><b></b></button>
         <button class="vrow" id="opt-ink"><i class="vic"><svg class="i" viewBox="0 0 24 24"><path d="M2 19.5l6.2-9.5 4 5.2 3-4 6.8 8.3z"/><path d="M8.2 10l1.6 4M15.2 11.2l1 2.6"/></svg></i><span>描边</span><b></b></button>
-        <button class="vrow" id="opt-houseart"><i class="vic"><svg class="i" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7"/><path d="M5.5 10v9.5h13V10"/><path d="M10 19.5v-5h4v5"/></svg></i><span>民居模型</span><b id="houseart-val"></b></button>
         <button class="vrow" id="opt-quality"><i class="vic"><svg class="i" viewBox="0 0 24 24"><path d="M3.5 16.5a8.5 8.5 0 1 1 17 0"/><path d="M12 16.5l4.2-5.2M6 16.5h1.5M16.5 16.5H18M7.8 10.2l1 1M12 7.8v1.4"/></svg></i><span>画质</span><b id="quality-val"></b></button>
       </div>
     </div>
@@ -525,6 +525,7 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
         <kbd>1–9 · Esc · 空格</kbd><span>选工具 · 取消 · 暂停</span>
         <kbd>触屏</kbd><span>单指建造或平移，双指缩放平移</span>
       </div>
+      <p id="load-msg" class="load-msg">正在加载模型…</p>
       <button class="primary" id="intro-start">开 始 营 城</button>
       <button class="secondary" id="intro-new" hidden>另起新城（清除存档）</button>
       <button class="secondary tut-cta" id="intro-tut">新手教程（一步步带你建城，约 10 分钟）</button>

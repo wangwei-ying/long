@@ -1,7 +1,6 @@
 // 界面：顶栏数据、工具栏、建筑详情、目标、消息
 import { recipeText, BLD_MAX_LEVEL, LV_MULT, MAX_LEVEL, ALL_GOODS, GOOD_NAME, SIDE_FOODS, SIDE_TAX, WANT_FROM, FENGSHUI_L6, FENGSHUI_L7, BUILDINGS, FENGSHUI, WX_OF, HOUSE_LEVELS, STAGES, FENGSHUI_L3, TRADE, DEADLINE_YEARS } from './config.js';
 import { flowLinks, CHAINS } from './flow.js';
-import { houseArt } from './houseart.js';
 import { describeWx } from './fsview.js';
 
 // 没有模型的工具用线描图标
@@ -207,13 +206,6 @@ export class UI {
       this.syncToggles();
     });
     try { const q = localStorage.getItem('jiangshan-quality'); if (QUALITY[q]) this.game.renderer.setQuality(q); } catch {}
-    $('#opt-houseart').addEventListener('click', () => {
-      if (!houseArt.levels) { this.toast('Blender 民居模型没有加载成功，只能用程序建模', 'warn'); return; }
-      houseArt.mode = houseArt.mode === 'baked' ? 'code' : 'baked';
-      this.game.renderer.rebuildAll();
-      this.toast(`民居模型：${houseArt.mode === 'baked' ? 'Blender 烘焙' : '程序生成'}`, 'info');
-      this.syncToggles();
-    });
     $('#opt-view').addEventListener('click', () => { $('#viewpop').hidden = !$('#viewpop').hidden; this.syncToggles(); });
     document.addEventListener('pointerdown', e => { if (!e.target.closest('#dk-view') && !$('#viewpop').hidden) { $('#viewpop').hidden = true; this.syncToggles(); } });
     $('#opt-ink').addEventListener('click', () => { const r = this.game.renderer; r.ink = !r.ink; this.syncToggles(); });
@@ -237,8 +229,6 @@ export class UI {
     $('#opt-ink').setAttribute('aria-pressed', r.ink);
     $('#opt-paint').setAttribute('aria-pressed', r.style !== 'plain');
     $('#paint-val').textContent = PAINT[r.style][1];
-    $('#houseart-val').textContent = !houseArt.levels ? '程序' : houseArt.mode === 'baked' ? 'Blender' : '程序';
-    $('#opt-houseart').setAttribute('aria-pressed', 'true');
     $('#quality-val').textContent = `${QUALITY[r.quality][1]} · ${r.fps} 帧`;
     $('#opt-quality').setAttribute('aria-pressed', 'true');
     $('#opt-view').setAttribute('aria-expanded', !$('#viewpop').hidden);

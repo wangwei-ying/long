@@ -1,7 +1,7 @@
 // 渲染：地形着色器、河水着色器、天空与昼夜、实例化树木、建筑与步行者同步、水墨描边后期
 import * as THREE from 'three';
 import { N, MARGIN, WATER_Y, DAY_SECONDS, T_GRASS, T_MOUNTAIN, T_WATER } from './config.js';
-import { makeBuilding, makeWalker, glowMats } from './models.js';
+import { makeBuilding, makeWalker, glowMats, makeProp, treeVariants } from './models.js';
 import { mulberry32 } from './noise.js';
 import { Post } from './post.js';
 import { Forest, FU, foliageSprite } from './trees.js';
@@ -426,7 +426,7 @@ ${BRUSH_GLSL}`)
   }
 
   // ---------- 树木：国画枝干 + 着色器叶团（见 trees.js） ----------
-  buildTrees() { this.forest = new Forest(this.scene, this.world); }
+  buildTrees() { this.forest = new Forest(this.scene, this.world, treeVariants()); }
   updateTrees() { this.forest.update(); }
 
   get paint() { return this.style === 'ink'; }
@@ -504,10 +504,66 @@ ${BRUSH_GLSL}`)
     this.hazTex.needsUpdate = true;
   }
 
+  // ---------- 实例池：同款建筑的主体 / 远景版 / 灯窗各一个 InstancedMesh，一次画完 ----------
+  pool(st) {
+    this.pools ||= new Map();
+    let p = this.pools.get(st.key);
+    if (!p) {
+      p = { key: st.key, role: st.role, geo: st.geo, mat: st.mat, owners: [], mesh: null, cap: 0 };
+      this.pools.set(st.key, p);
+    }
+    if (p.owners.length >= p.cap) {   // 扩容：换一个更大的 InstancedMesh，拷贝已有矩阵
+      const cap = Math.max(8, p.cap * 2), mesh = new THREE.InstancedMesh(p.geo, p.mat, cap);
+      if (p.mesh) { mesh.instanceMatrix.array.set(p.mesh.instanceMatrix.array); this.scene.remove(p.mesh); p.mesh.dispose(); }
+      mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false;
+      mesh.count = p.owners.length;
+      this.scene.add(mesh);
+      p.mesh = mesh; p.cap = cap;
+    }
+    return p;
+  }
+  claim(m) {
+    m.slots = [];
+    for (const st of m.group.userData.statics || []) {
+      const p = this.pool(st), slot = { p, idx: p.owners.length, rel: st.rel, m };
+      p.owners.push(slot); p.mesh.count = p.owners.length;
+      m.slots.push(slot);
+    }
+    this.placeSlots(m);
+  }
+  placeSlots(m) {
+    if (!m.slots?.length) return;
+    m.group.updateMatrixWorld(true);
+    const tmp = this.tmpM4 ||= new THREE.Matrix4();
+    for (const s of m.slots) { tmp.multiplyMatrices(m.group.matrixWorld, s.rel); s.p.mesh.setMatrixAt(s.idx, tmp); s.p.mesh.instanceMatrix.needsUpdate = true; }
+  }
+  release(m) {
+    for (const s of m.slots || []) {
+      const p = s.p, last = p.owners.length - 1;
+      if (s.idx !== last) {
+        const moved = p.owners[last];
+        p.mesh.instanceMatrix.array.copyWithin(s.idx * 16, last * 16, last * 16 + 16);
+        p.owners[s.idx] = moved; moved.idx = s.idx;
+      }
+      p.owners.pop(); p.mesh.count = p.owners.length; p.mesh.instanceMatrix.needsUpdate = true;
+    }
+    m.slots = [];
+  }
+  // 远近切换：镜头拉远时，有远景版的建筑整池换成远景版
+  syncPools(far) {
+    if (this.poolFar === far || !this.pools) return;
+    this.poolFar = far;
+    for (const p of this.pools.values()) {
+      const hasLod = p.owners[0]?.m.group.userData.hasLod;
+      if (p.role === 'main') p.mesh.visible = !(far && hasLod);
+      if (p.role === 'lod') p.mesh.visible = far;
+    }
+  }
+
   addBuilding(b, animate = false) {
     const old = this.buildingMeshes.get(b.id);
-    if (old) this.scene.remove(old.group);
-    const g = makeBuilding(b.type, b.level || 0, b.size);
+    if (old) { this.scene.remove(old.group); this.release(old); }
+    const g = makeBuilding(b.type, b.level || 0, b.size, { instanced: true });
     const cx = b.i + b.size / 2, cz = b.j + b.size / 2;
     g.position.set(cx - N / 2, Math.max(-0.02, this.world.heightAt(cx, cz)), cz - N / 2);
     if (b.type === 'house') g.rotation.y = this.houseFacing(b);
@@ -530,13 +586,16 @@ ${BRUSH_GLSL}`)
     g.userData.icon = icon;
     this.scene.add(g);
     // 新建与升级都从小到大“长”出来
-    this.buildingMeshes.set(b.id, { group: g, born: this.time - (animate ? 0.1 : 0), b });
+    const rec = { group: g, born: this.time - (animate ? 0.1 : 0), b };
+    this.buildingMeshes.set(b.id, rec);
+    this.claim(rec);
+    this.poolFar = null;
     g.scale.setScalar(0.01);
     if (b.type === 'farm' || b.type === 'mulberry') this.updateTiles();
   }
 
   rebuildAll() {
-    for (const m of this.buildingMeshes.values()) this.scene.remove(m.group);
+    for (const m of this.buildingMeshes.values()) { this.scene.remove(m.group); this.release(m); }
     this.buildingMeshes.clear();
     for (const g of this.walkerMeshes.values()) this.scene.remove(g);
     this.walkerMeshes.clear();
@@ -551,7 +610,7 @@ ${BRUSH_GLSL}`)
 
   removeBuilding(b) {
     const m = this.buildingMeshes.get(b.id);
-    if (m) this.scene.remove(m.group);
+    if (m) { this.scene.remove(m.group); this.release(m); }
     this.buildingMeshes.delete(b.id);
     if (b.type === 'farm' || b.type === 'mulberry') this.updateTiles();
   }
@@ -703,11 +762,13 @@ ${BRUSH_GLSL}`)
     this.sky.position.copy(this.camera.position);
 
     this.nearView = rig.dist < 22;
+    this.syncPools(rig.dist > 26);
     // 建筑生长动画、农作物
     for (const m of this.buildingMeshes.values()) {
       const age = this.time - m.born;
       const s = age >= 0.45 ? 1 : easeOutBack(age / 0.45);
-      m.group.scale.setScalar(Math.max(0.01, s));
+      const sc = Math.max(0.01, s);
+      if (m.group.scale.x !== sc || !m.placed) { m.group.scale.setScalar(sc); this.placeSlots(m); m.placed = true; }
       this.syncBuilding(m);
       if (m.b.type === 'farm') {
         const gr = m.b.growth || 0;
@@ -792,15 +853,11 @@ ${BRUSH_GLSL}`)
     ud.lvlShown = lv;
     if (ud.flags) { m.group.remove(ud.flags); ud.flags = null; }
     if (lv < 2) return;
-    this.flagMats ||= [new THREE.MeshStandardMaterial({ color: 0x8a6a40, roughness: 0.9 }), new THREE.MeshStandardMaterial({ color: 0xb8352a, roughness: 0.7, side: THREE.DoubleSide }), new THREE.MeshStandardMaterial({ color: 0xd8a83a, roughness: 0.7, side: THREE.DoubleSide })];
-    this.flagGeo ||= (() => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0, -0.12, 0, 0.2, -0.06, 0], 3)); g.computeVertexNormals(); return g; })();
     const f = new THREE.Group(), e = b.size / 2 - 0.12;
     for (let k = 0; k < lv - 1; k++) {
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.012, 0.85, 6), this.flagMats[0]);
-      pole.position.set(e - k * 0.18, 0.425, e); pole.castShadow = true;
-      const fl = new THREE.Mesh(this.flagGeo, this.flagMats[k ? 2 : 1]);
-      fl.position.set(e - k * 0.18, 0.84, e); fl.scale.setScalar(1.3);
-      f.add(pole, fl);
+      const flag = makeProp(k ? 'flag_gold' : 'flag_red');
+      flag.position.set(e - k * 0.18, 0, e);
+      f.add(flag);
     }
     m.group.add(f);
     ud.flags = f;

@@ -14,12 +14,12 @@ const result = await build({
 });
 const js = result.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
 
-// 单页发布：把 assets/ 下的模型内嵌成 data URL（网页版直接读 assets/ 文件）
+// 单页发布：把 assets/ 下的清单与模型内嵌成 data URL（网页版直接读 assets/ 文件）
 function assetScript() {
-  const dir = join(root, 'assets/houses');
-  if (!existsSync(dir)) return '';
-  const map = {};
-  for (const f of readdirSync(dir).filter(f => f.endsWith('.glb'))) map[`houses/${f}`] = 'data:model/gltf-binary;base64,' + readFileSync(join(dir, f)).toString('base64');
+  const map = {}, dir = join(root, 'assets');
+  if (!existsSync(join(dir, 'manifest.json'))) return '';
+  map['manifest.json'] = 'data:application/json;base64,' + readFileSync(join(dir, 'manifest.json')).toString('base64');
+  for (const f of readdirSync(join(dir, 'models')).filter(f => f.endsWith('.glb'))) map[`models/${f}`] = 'data:model/gltf-binary;base64,' + readFileSync(join(dir, 'models', f)).toString('base64');
   return `<script>window.__ASSETS = ${JSON.stringify(map)};</script>\n`;
 }
 const html = readFileSync(join(root, 'index.html'), 'utf8');
