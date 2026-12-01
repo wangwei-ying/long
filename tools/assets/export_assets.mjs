@@ -68,7 +68,7 @@ function exportBuilding(name, g, size) {
     if (skip.has(o) || !o.isMesh) return;
     if (o.userData.sprite) { (active.has(o) ? man.activeSprites : man.sprites).push(...spriteRecords(o, inv)); return; }
     if (o.isInstancedMesh) {
-      const asset = name === 'meadow' ? 'grass' : 'crop';
+      const asset = { meadow: 'grass', paddy: 'rice', wheatfield: 'wheat' }[name] || 'crop';
       geomOnly[asset] = o;
       man.crops = { asset, count: o.count, matrices: Array.from(o.instanceMatrix.array.slice(0, o.count * 16)).map(r4) };
       return;
@@ -111,7 +111,7 @@ for (const [t, d] of Object.entries(BUILDINGS)) {
 }
 for (const s of [1, 2, 3]) exportBuilding(`ruin${s}`, makeBuilding('ruin', 0, s), s);
 // ---------- 步行者（含作坊里干活的姿势） ----------
-for (const k of ['immigrant', 'cart', 'hauler', 'porter', 'peddler', 'priest', 'teller', 'scholar', 'actor', 'fireman', 'watchman', 'mason', 'caravan', 'doctor', 'cartHorse', 'haulerHorse',
+for (const k of ['immigrant', 'cart', 'hauler', 'porter', 'peddler', 'priest', 'teller', 'scholar', 'actor', 'fireman', 'watchman', 'mason', 'caravan', 'doctor', 'cartHorse', 'haulerHorse', 'taxman', 'constable',
   'hoe', 'pick', 'weave', 'stoke', 'dig', 'carry', 'work', 'serve', 'bow']) exportWalker(k);
 // ---------- 家禽家畜 ----------
 for (const k of ['buffalo', 'pig', 'sheep', 'dog', 'donkey', 'donkeyPacked', 'hen', 'chicken', 'duck', 'goose', 'horse']) exportAnimal(k);

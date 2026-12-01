@@ -140,6 +140,12 @@ export class Advisor {
     this.tips = [
       { id: 'night', when: s => !s.isWorkTime() && s.t > 2.3, title: '天黑收工',
         text: '酉时一过，田地、作坊都收工歇息，祭司、货郎、说书人也回家，只有更夫和郎中照常上街。白天干得快些，一天下来产出不变。\n要赶工的作坊，点开详情把「班次」改成「昼夜两班」：产出多三成半，工钱多六成，火险也高。' },
+      { id: 'tax', when: s => all().filter(b => b.type === 'house' && b.level > 0).length >= 8 && !of('taxoffice').length && s.t > 3, title: '派税吏收税',
+        text: '税吏没登过门的人家只交四成税。在「吏治」里建税课司，税吏沿街登门，半年内来过的人家足额交税。城大了要多建几处，让税吏走遍各条街；点民居能看到「税吏」一行。' },
+      { id: 'crime', when: s => s.year >= 2 && !of('police').length && all().some(b => b.type === 'house' && b.crime > 40), look: () => first(b => b.type === 'house' && b.crime > 40), title: '提防盗贼',
+        text: '第二年起，瓦舍以上的人家会招贼：越富越招贼，正在衰败的人家更甚。贼得手会偷走国库的铜钱和这户一半的细软。在「吏治」里建巡检司，巡捕日夜巡街，路过的人家贼患清零。' },
+      { id: 'staple', when: () => all().some(b => b.type === 'house' && b.level >= 4) && !of('paddy').length && !of('wheatfield').length, title: '主食要多样',
+        text: '府邸要升大宅得吃两种主食，世家要三种：粟米（农田）、稻米（河边两格内的稻田）、麦子（麦田）。主食每多一种，赋税多半成。稻田是水田，汛期淹了也不怕。' },
       { id: 'fire', when: s => s.record.fires >= 1, look: () => first(b => b.burning), title: '走水了',
         text: '起火的房子头上冒「火」字，一个半月没人救就烧成废墟，还会蔓延。建水龙局：巡更人清火险，起火时水龙队沿路赶去扑救。陶窑、冶铁坊、漆坊火险最高，别和民居挤在一起。' },
       { id: 'storefull', when: () => all().some(b => (b.type === 'warehouse' || b.type === 'granary') && b.icon === '满仓'), look: () => first(b => (b.type === 'warehouse' || b.type === 'granary') && b.icon === '满仓'), title: '仓库满了',

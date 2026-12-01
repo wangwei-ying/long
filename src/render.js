@@ -207,7 +207,7 @@ export class Renderer {
       d[k * 4 + 3] = Math.round(Math.min(1, Math.max(0, (W.fengshui[k] + 4) / 12)) * 255);
     }
     for (const b of W.buildings.values()) {
-      if (b.type !== 'farm' && b.type !== 'mulberry') continue;
+      if (b.type !== 'farm' && b.type !== 'mulberry' && b.type !== 'wheatfield') continue;
       for (const [x, y] of W.footprint(b.i, b.j, b.size)) d[W.idx(x, y) * 4 + 1] = 255;
     }
     this.tileTex.needsUpdate = true;
@@ -853,6 +853,16 @@ ${BRUSH_GLSL}`)
         m.group.userData.crops.scale.set(1, 0.12 + 0.88 * gr, 1);
         m.group.userData.cropMat.color.setRGB(0.22 + 0.5 * gr * gr, 0.36 + 0.14 * gr, 0.12 - 0.02 * gr);
       }
+      if (m.b.type === 'paddy') {   // 稻：青绿 → 金黄
+        const gr = m.b.growth || 0;
+        m.group.userData.crops.scale.set(1, 0.15 + 0.85 * gr, 1);
+        m.group.userData.cropMat.color.setRGB(0.28 + 0.5 * gr * gr, 0.5 + 0.12 * gr, 0.18 - 0.08 * gr);
+      }
+      if (m.b.type === 'wheatfield') {   // 麦：青 → 麦黄
+        const gr = m.b.growth || 0;
+        m.group.userData.crops.scale.set(1, 0.12 + 0.88 * gr, 1);
+        m.group.userData.cropMat.color.setRGB(0.3 + 0.55 * gr * gr, 0.48 + 0.2 * gr * gr, 0.18 + 0.05 * gr);
+      }
       if (m.b.type === 'meadow') {
         const gr = m.b.growth || 0;
         m.group.userData.crops.scale.set(1, 0.2 + 0.8 * gr, 1);
@@ -876,7 +886,7 @@ ${BRUSH_GLSL}`)
   pileCounts(b) {
     const c = (v, per) => Math.ceil(Math.max(0, v - 0.01) / per);
     switch (b.type) {
-      case 'granary': return { food: c(b.food, 100), fish: c(b.fish, 15), meat: c(b.meat, 20), milk: c(b.milk, 15), egg: c(b.egg, 20) };
+      case 'granary': return { rice: c(b.rice || 0, 60), wheat: c(b.wheat || 0, 60), food: c(b.food, 100), fish: c(b.fish, 15), meat: c(b.meat, 20), milk: c(b.milk, 15), egg: c(b.egg, 20) };
       case 'warehouse': return { pottery: c(b.goods.pottery, 25), silk: c(b.goods.silk, 25), tea: c(b.goods.tea, 15), lacquer: c(b.goods.lacquer, 10), wood: c(b.goods.wood || 0, 20), cloth: c(b.goods.cloth || 0, 10), iron: c(b.goods.iron || 0, 10), wine: c(b.goods.wine || 0, 12), stone: c(b.goods.stone || 0, 20), tools: c(b.goods.tools || 0, 10) };
       case 'mine': return { ore: b.growth >= 1 ? 99 : Math.floor(b.growth * 6) };
       case 'quarry': return { stone: b.growth >= 1 ? 99 : Math.floor(b.growth * 6) };
@@ -900,7 +910,7 @@ ${BRUSH_GLSL}`)
       case 'stable': return { hay: c(b.feed, 15) };
       case 'kiln': return { pottery: c(b.out, 10) };
       case 'silk': return { cocoon: c(b.cocoon, 30), silk: c(b.out, 7) };
-      case 'farm': case 'mulberry': return { harvest: b.growth >= 1 ? 99 : 0 };
+      case 'farm': case 'mulberry': case 'paddy': case 'wheatfield': return { harvest: b.growth >= 1 ? 99 : 0 };
     }
     return {};
   }

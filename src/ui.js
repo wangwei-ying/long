@@ -12,7 +12,8 @@ const TOOL_SVG = {
 // 营造栏：常用工具直接摆出，建筑按类收进分类徽章，点开后向上展开
 const CATS = [
   { id: 'live', name: '居住', tools: ['house', 'well'] },
-  { id: 'food', name: '农商', tools: ['farm', 'granary', 'market', 'tradepost', 'dock'] },
+  { id: 'food', name: '农商', tools: ['farm', 'paddy', 'wheatfield', 'granary', 'market', 'tradepost', 'dock'] },
+  { id: 'gov', name: '吏治', tools: ['taxoffice', 'police'] },
   { id: 'herd', name: '牧渔', tools: ['meadow', 'pasture', 'pigsty', 'coop', 'stable', 'fishery'] },
   { id: 'craft', name: '工坊', tools: ['mulberry', 'silk', 'kiln', 'warehouse', 'textile', 'teagarden', 'grove', 'lacquer'] },
   { id: 'forge', name: '采冶', tools: ['lumber', 'quarry', 'mine', 'smithy', 'toolsmith', 'brewery'] },
@@ -26,7 +27,7 @@ const DIRECT = ['select', 'road', 'clear'];
 const PORTRAITS = [['house', 'house', 3], ['well', 'well', 0], ['garden', 'garden', 0], ['farm', 'farm', 0], ['granary', 'granary', 0], ['market', 'market', 0], ['tradepost', 'tradepost', 0],
   ['mulberry', 'mulberry', 0], ['silk', 'silk', 0], ['kiln', 'kiln', 0], ['warehouse', 'warehouse', 0], ['temple', 'temple', 0], ['teahouse', 'teahouse', 0],
   ['firehouse', 'firehouse', 0], ['repair', 'repair', 0], ['levee', 'levee', 0],
-  ...['textile', 'meadow', 'pigsty', 'coop', 'lumber', 'fishery', 'pasture', 'teagarden', 'grove', 'lacquer', 'quarry', 'mine', 'smithy', 'toolsmith', 'stable', 'brewery', 'herbs', 'apothecary', 'academy', 'opera', 'dock', 'pond', 'bamboo', 'rockery', 'lions', 'archway', 'pagoda'].map(t => [t, t, 0]), ['drumtower', 'drumtower', 2], ['wenmiao', 'wenmiao', 2]];
+  ...['textile', 'meadow', 'pigsty', 'coop', 'lumber', 'fishery', 'pasture', 'teagarden', 'grove', 'lacquer', 'quarry', 'mine', 'smithy', 'toolsmith', 'stable', 'brewery', 'herbs', 'apothecary', 'academy', 'opera', 'dock', 'pond', 'bamboo', 'rockery', 'lions', 'archway', 'pagoda'].map(t => [t, t, 0]), ...['paddy', 'wheatfield', 'taxoffice', 'police'].map(t => [t, t, 0]), ['drumtower', 'drumtower', 2], ['wenmiao', 'wenmiao', 2]];
 const QUALITY = { auto: ['自', '自动'], high: ['高', '高'], mid: ['中', '中'], low: ['低', '低'] };
 const PAINT = { oil: ['油', '油画'], ink: ['墨', '国画'], plain: ['实', '写实'] };
 
@@ -312,7 +313,7 @@ export class UI {
       ['人口', `${st.population}（最高 ${st.record.maxPop}）`], ['铜钱', st.money.toLocaleString('zh-CN')],
       ['民居', HOUSE_LEVELS.slice(1).map((L, i) => `${L.name} ${st.levels[i]}`).join(' · ')],
       ['火灾', `${st.record.fires} 起，扑灭 ${st.record.firesOut}，烧毁 ${st.record.burnt}`],
-      ['汛期', `${st.record.floods} 次，受淹 ${st.record.floodHits} 座`], ['疫病', `${st.record.plagues || 0} 户染病，病故 ${st.record.plagueDeaths || 0} 人，郎中治好 ${st.record.cured || 0} 户`], ['倒塌', `${st.record.collapses} 座`],
+      ['汛期', `${st.record.floods} 次，受淹 ${st.record.floodHits} 座`], ['盗贼', `失窃 ${st.record.thefts || 0} 次，被偷 ${st.record.stolen || 0} 文`], ['疫病', `${st.record.plagues || 0} 户染病，病故 ${st.record.plagueDeaths || 0} 人，郎中治好 ${st.record.cured || 0} 户`], ['倒塌', `${st.record.collapses} 座`],
       ['大工程', `${['drumtower', 'wenmiao'].filter(t => [...this.world.buildings.values()].some(b => b.type === t && b.stage >= 3)).map(t => BUILDINGS[t].name).join('、') || '无'}`],
       ['商队', `成交 ${st.record.trades} 次，收入 ${st.record.tradeIncome} 文，支出 ${st.record.tradeCost} 文`],
     ].map(([k, v]) => `<span>${k}</span><b>${v}</b>`).join('') : '';
@@ -360,7 +361,7 @@ export class UI {
     const filter = this.game.renderer.flow.filter;
     $('#flow-body').innerHTML = `
       <div class="tctl" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:4px">${[['all', '全部'], ['food', '粮'], ['side', '鱼肉奶蛋'], ['wool', '毛'], ['silk', '丝'], ['pottery', '陶'], ['tea', '茶'], ['lacquer', '漆'], ['iron', '铁'], ['wine', '酒'], ['herb', '药'], ['build', '工'], ['trade', '商'], ['service', '集市→民居']].map(([k, t]) => `<button class="mini" data-f="${k}" aria-pressed="${filter === k}">${t}</button>`).join('')}</div>
-      ${row('food', `农田 ${n('farm')} → 粮仓 ${n('granary')} → 集市 ${n('market')} → 民居`, `粮食 月产 ${f(A.prod.food)} · 月耗 ${f(A.cons.food)} · 存 ${s.stockOf('food')}${hungry ? ` · ${hungry} 户缺粮` : ''}`, A.prod.food < A.cons.food || hungry > 2)}
+      ${row('food', `农田 ${n('farm')} · 稻田 ${n('paddy')} · 麦田 ${n('wheatfield')} → 粮仓 ${n('granary')} → 集市 ${n('market')} → 民居`, `粟 ${f(A.prod.food)} / ${f(A.cons.food)} · 稻 ${f(A.prod.rice)} / ${f(A.cons.rice)} · 麦 ${f(A.prod.wheat)} / ${f(A.cons.wheat)}（月产 / 月耗）${hungry ? ` · ${hungry} 户缺粮` : ''}`, A.prod.food < A.cons.food || hungry > 2)}
       ${row('silk', `桑园 ${n('mulberry')} → 丝坊 ${n('silk')} → 货栈 ${n('warehouse')} → 集市`, `蚕茧 月产 ${f(A.prod.cocoon)} / 用 ${f(A.cons.cocoon)} · 丝绸 月产 ${f(A.prod.silk)} / 耗 ${f(A.cons.silk)}`, A.prod.silk < A.cons.silk)}
       ${row('pottery', `陶窑 ${n('kiln')} → 货栈 ${n('warehouse')} → 集市`, `陶器 月产 ${f(A.prod.pottery)} · 月耗 ${f(A.cons.pottery)} · 存 ${s.stockOf('pottery')}`, A.prod.pottery < A.cons.pottery)}
       ${row('side', `渔坊 ${n('fishery')} · 草场 ${n('meadow')} → 牧场 ${n('pasture')} · 猪圈 ${n('pigsty')} · 禽舍 ${n('coop')} → 粮仓 → 集市 → 宅院以上`, `鱼 ${f(A.prod.fish)} / ${f(A.cons.fish)} · 肉 ${f(A.prod.meat)} / ${f(A.cons.meat)} · 奶 ${f(A.prod.milk)} / ${f(A.cons.milk)} · 蛋 ${f(A.prod.egg)} / ${f(A.cons.egg)}（月产 / 月耗）`, ['fish', 'meat', 'milk', 'egg'].reduce((a, g) => a + A.prod[g] - A.cons[g], 0) < 0)}
@@ -409,6 +410,8 @@ export class UI {
       <h3>上月收支</h3>
       <table>
         <tr><td>赋税（按户等级）</td><td>${sign(L.tax)}</td></tr>
+        ${L.taxLost ? `<tr><td>漏收的税（税吏没登门，只收了四成）</td><td><span class="neg">${f(L.taxLost)}</span></td></tr>` : ''}
+        ${L.stolen ? `<tr><td>失窃（盗贼）</td><td>${sign(-L.stolen)}</td></tr>` : ''}
         <tr><td>市税（货郎卖货）</td><td>${sign(L.commerce)}</td></tr>
         <tr><td>工钱（在岗工人）</td><td>${sign(-L.wages)}</td></tr>
         <tr><td>建筑维护</td><td>${sign(-L.upkeep)}</td></tr>
@@ -475,14 +478,19 @@ export class UI {
       row('居民', `${b.pop} / ${b.level ? L.cap : 6}`);
       if (b.incoming) row('正在迁入', `${b.incoming} 人`);
       // 家中物品：存量、够吃 / 够用几个月（毛布、铁器、米酒是锦上添花，有了多交税）
-      const uses = [['food', FOOD_PER_POP, 1], ...['fish', 'meat', 'milk', 'egg'].map(g => [g, SIDE_PER_POP, WANT_FROM[g]]), ...Object.entries(GOODS_PER_POP).map(([g, r]) => [g, r, WANT_FROM[g]])];
+      const kinds = ['food', 'rice', 'wheat'].filter(g => b[g] > 0).length || 1;   // 主食按几样分着吃
+      const uses = [...['food', 'rice', 'wheat'].map(g => [g, FOOD_PER_POP / kinds, g === 'food' ? 1 : b.level >= 4 ? 4 : 9]), ...['fish', 'meat', 'milk', 'egg'].map(g => [g, SIDE_PER_POP, WANT_FROM[g]]), ...Object.entries(GOODS_PER_POP).map(([g, r]) => [g, r, WANT_FROM[g]])];
       const inv = uses.filter(([g, , lv]) => b.level >= lv || b[g] >= 1).map(([g, r]) => {
-        const n = Math.floor(b[g] || 0), mo = b.pop ? (b[g] || 0) / (b.pop * r) : 0, bonus = BONUS_GOODS[g] || SIDE_FOODS.includes(g);
+        const n = Math.floor(b[g] || 0), mo = b.pop ? (b[g] || 0) / (b.pop * r) : 0, bonus = BONUS_GOODS[g] || SIDE_FOODS.includes(g) || (['rice', 'wheat'].includes(g) && !(b.level >= 6 || (b.level >= 4 && kinds < 2)));   // 稻麦：世家前、或已有两种主食时，缺了不算缺
         return `<span class="inv ${n <= 0 ? (bonus ? 'opt' : 'bad') : mo < 1 ? 'warn' : ''}"><b>${GOOD_NAME[g]}</b>${n}<small>${n <= 0 ? (bonus ? '无（有了多交税）' : '缺') : mo >= 9 ? '充足' : `够 ${mo.toFixed(1)} 月`}</small></span>`;
       }).join('');
       if (inv) rows.push(`<div class="invgrid"><span class="ilabel">家中物品</span>${inv}</div>`);
       row('水源', b.hasWater ? (this.world.water[this.world.idx(b.i, b.j)] === 2 ? '水井' : '河水') : '无', b.hasWater ? 'ok' : 'bad');
       row('信仰', b.faith ? '已满足' : '无', b.faith ? 'ok' : 'bad');
+      const taxed = b.taxUntil > this.sim.t;
+      row('税吏', taxed ? `${Math.ceil(b.taxUntil - this.sim.t)} 个月内登过门，足额交税` : '半年没登门：只交四成税', taxed ? 'ok' : 'bad');
+      if (b.robbedUntil > this.sim.t) row('治安', '刚遭了贼！细软丢了一半', 'bad');
+      else if (b.level >= 2) row('盗贼隐患', `${Math.round(b.crime || 0)}%${(b.crime || 0) > 70 ? '（快招贼了，建巡检司）' : ''}`, (b.crime || 0) > 70 ? 'bad' : '');
       if (b.ill) row('疫病', `染病中：每月折损人口，会传给邻居（郎中能治）`, 'bad');
       else if (b.level >= 4 || b.sick > 30) row(b.level >= 4 ? '郎中' : '疫病隐患', b.level >= 4 ? (b.health ? '有郎中照看' : '无（大宅要有）') : `${Math.round(b.sick)}%`, b.level >= 4 ? (b.health ? 'ok' : 'bad') : b.sick > 70 ? 'bad' : '');
       if (b.level >= 3) row('娱乐', b.fun ? '已满足' : '无', b.fun ? 'ok' : 'bad');
@@ -508,7 +516,7 @@ export class UI {
         const c = s.upgradeCost(b);
         const nextMax = c ? Math.round(d.workers * LV_MULT[c.level]) : max;
         ctl.push(`<div class="ctl"><span>等级</span><b>${lv} / ${BLD_MAX_LEVEL}</b>${c ? `<button class="mini up" data-act="up"${s.money < c.money || s.storageStock('wood') < c.wood || s.storageStock('stone') < c.stone || s.storageStock('iron') < c.iron ? ' disabled' : ''}>升级 · ${c.money} 文 + 木料 ${c.wood}${c.stone ? ` + 石料 ${c.stone}` : ''}${c.iron ? ` + 铁器 ${c.iron}` : ''}</button>` : '<small>已是最高等级</small>'}</div>`);
-        if (['farm', 'mulberry', 'fishery', 'meadow', 'teagarden', 'grove', 'lumber', 'mine', 'herbs', 'quarry', 'silk', 'lacquer', 'textile', 'kiln', 'smithy', 'brewery', 'toolsmith', 'drumtower', 'wenmiao'].includes(b.type)) {
+        if (['farm', 'paddy', 'wheatfield', 'mulberry', 'fishery', 'meadow', 'teagarden', 'grove', 'lumber', 'mine', 'herbs', 'quarry', 'silk', 'lacquer', 'textile', 'kiln', 'smithy', 'brewery', 'toolsmith', 'drumtower', 'wenmiao'].includes(b.type)) {
           const night = b.shift === 'night';
           ctl.push(`<div class="ctl"><span>班次</span><button class="mini" data-act="shift" data-v="day" aria-pressed="${!night}">日班</button><button class="mini" data-act="shift" data-v="night" aria-pressed="${night}">昼夜两班</button><small>${night ? `产出 +${Math.round((NIGHT_SHIFT.out - 1) * 100)}%，工钱 +${Math.round((NIGHT_SHIFT.wage - 1) * 100)}%，火险 +${Math.round((NIGHT_SHIFT.fire - 1) * 100)}%` : '卯时开工、酉时收工'}</small></div>`);
         }
@@ -524,7 +532,7 @@ export class UI {
         row('饲料', `${GOOD_NAME[b.type === 'pasture' ? 'hay' : 'food']} ${Math.floor(b.feed)}`, b.feed > 0 ? 'ok' : 'bad');
         row('待运', ['milk', 'egg', 'wool', 'meat'].filter(g => b[g] >= 1 || (b.type === 'pasture' && (g === 'milk' || g === 'wool')) || (g === 'egg' && b.type === 'coop') || g === 'meat').map(g => `${GOOD_NAME[g]} ${Math.floor(b[g])}`).join(' · '));
       }
-    if (['farm', 'mulberry', 'fishery', 'meadow', 'teagarden', 'grove', 'lumber', 'mine', 'herbs', 'quarry'].includes(b.type)) row({ quarry: '采石', farm: '长势', mulberry: '长势', fishery: '渔获', meadow: '牧草', teagarden: '采制', grove: '割漆', lumber: '伐木', mine: '采矿', herbs: '草药' }[b.type], `${Math.round((b.growth || 0) * 100)}%`);
+    if (['farm', 'paddy', 'wheatfield', 'mulberry', 'fishery', 'meadow', 'teagarden', 'grove', 'lumber', 'mine', 'herbs', 'quarry'].includes(b.type)) row({ paddy: '长势', wheatfield: '长势', quarry: '采石', farm: '长势', mulberry: '长势', fishery: '渔获', meadow: '牧草', teagarden: '采制', grove: '割漆', lumber: '伐木', mine: '采矿', herbs: '草药' }[b.type], `${Math.round((b.growth || 0) * 100)}%`);
       if (b.type === 'granary' || b.type === 'warehouse') {
         // 存放设置：每样货 接收 / 不收 / 调入，可设上限
         const s = this.sim, list = b.type === 'granary' ? FOODS : WARES;

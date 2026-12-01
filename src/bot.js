@@ -30,6 +30,11 @@ const STREETS = [
   // 后期：南边林地开出工人街区（大宅人家出工少，要靠小户补劳力）
   { name: '南三街', tiles: line(4, 36, 21, 36), housing: true, via: '西环路' },
   { name: '南四街', tiles: line(4, 40, 21, 40), housing: true, via: '西环路' },
+  // 地图扩大后：往南的新地再开三条街（劳力不够时招人）
+  { name: '西环路南段', tiles: line(3, 41, 3, 53), housing: false, via: '西环路' },
+  { name: '南五街', tiles: line(4, 44, 21, 44), housing: true, via: '西环路南段' },
+  { name: '南六街', tiles: line(4, 48, 21, 48), housing: true, via: '西环路南段' },
+  { name: '南七街', tiles: line(4, 52, 21, 52), housing: true, via: '西环路南段' },
   // 后期：沿山脚的山前街（茶园、漆林、牧场），河西岸的河滨路（渔坊）
   { name: '北山路', tiles: line(26, 23, 26, 10), housing: false },
   { name: '山前街', tiles: line(15, 10, 38, 10), housing: false },
@@ -45,6 +50,7 @@ export class Bot {
     this.eduless = new Map();
     this.operaless = new Map();
     this.unwell = new Map();
+    this.untaxed = new Map();
     this.builtStreets = new Set();
     this.steps = 0;
   }
@@ -60,6 +66,9 @@ export class Bot {
   get houses() { return this.B('house'); }
   fits(kind, i, j) {
     if (!this.w.canPlace(kind, i, j).ok) return false;
+    // 规划好的街道留出来，别让祠庙、税课司之类先占了路线
+    this.planned ||= new Set(STREETS.flatMap(st => st.tiles.map(([x, y]) => this.w.idx(x, y))));
+    if (kind !== 'road' && this.w.footprint(i, j, BUILDINGS[kind].size).some(([x, y]) => this.planned.has(this.w.idx(x, y)))) return false;
     // 矿脉留给铁矿
     if (kind !== 'mine' && kind !== 'road' && this.w.footprint(i, j, BUILDINGS[kind].size).some(([x, y]) => this.w.ore[this.w.idx(x, y)])) return false;
     return true;
@@ -120,6 +129,7 @@ export class Bot {
     this.housing();
     this.markets();
     this.religionAndFun();
+    this.taxAndPolice();
     this.health();
     this.fengshui();
     this.industry();
@@ -154,7 +164,14 @@ export class Bot {
 
   food() {
     const s = this.s, A = s.avgStats(3);
-    const farms = this.B('farm');
+    const farms = [...this.B('farm'), ...this.B('paddy'), ...this.B('wheatfield')];
+    // 主食多样：兴业以后开稻田（河边）和麦田，大宅要两种、世家要三种
+    if (s.stage >= 1 && this.pace('staple', 2)) {
+      const pd = this.B('paddy').length, wf = this.B('wheatfield').length, pops = this.pops(4);
+      const wantEach = s.stage >= 2 && pops > 600 ? 2 : 1;   // 一处就够凑出多样，大户多了再加
+      if (pd < wantEach && (this.build('paddy', 32, 27, 10, '大宅要两种主食：种稻') || this.build('paddy', 33, 18, 12, '大宅要两种主食：种稻'))) return;
+      if (s.stage >= 2 && wf < wantEach) { const [gi, gj] = this.granaryAnchor(); if (this.build('wheatfield', gi, gj - 4, 16, '世家要三种主食：种麦')) return; }
+    }
     // 人吃的粮 + 猪圈禽舍的饲料粮
     const need = s.population * 0.35 * 1.25 + 25 + this.B('pigsty').length * 20 + this.B('coop').length * 6;
     const supply = farms.length * 60;
@@ -216,7 +233,7 @@ export class Bot {
 
   markets() {
     const s = this.s, hs = this.houses.filter(h => h.level > 0);
-    for (const h of hs) this.hungry.set(h.id, h.food <= 0 ? (this.hungry.get(h.id) || 0) + 1 : 0);
+    for (const h of hs) this.hungry.set(h.id, h.food + (h.rice || 0) + (h.wheat || 0) <= 0 ? (this.hungry.get(h.id) || 0) + 1 : 0);
     const starving = hs.filter(h => (this.hungry.get(h.id) || 0) >= 4);
     const markets = this.B('market');
     const want = Math.max(1, Math.ceil(hs.length / 16));
@@ -247,6 +264,24 @@ export class Bot {
         const [ci, cj] = this.centroid(teas.length ? noFun : l3);
         if (this.build('teahouse', ci, cj, 8, teas.length ? `${noFun.length} 户缺娱乐` : '宅院要听书')) noFun.forEach(h => this.funless.set(h.id, 0));
       }
+    }
+  }
+
+  // 税课司：税吏走不到的人家只交四成税；巡检司：瓦舍以上的人家第二年起招贼
+  taxAndPolice() {
+    const s = this.s, hs = this.houses.filter(h => h.level > 0);
+    for (const h of hs) this.untaxed.set(h.id, h.taxUntil <= s.t ? (this.untaxed.get(h.id) || 0) + 1 : 0);
+    const tx = this.B('taxoffice'), po = this.B('police');
+    const missed = hs.filter(h => (this.untaxed.get(h.id) || 0) >= 6);
+    if ((!tx.length && hs.length >= 8) || (missed.length >= 4 && tx.length < Math.ceil(hs.length / 20) + 1 && tx.every(t => t.staff > 0))) {
+      const [ci, cj] = this.centroid(tx.length ? missed : hs);
+      if (this.build('taxoffice', ci, cj, 8, tx.length ? `${missed.length} 户税吏没登门` : '派税吏收税')) { missed.forEach(h => this.untaxed.set(h.id, 0)); return; }
+    }
+    if (s.year < 2) return;
+    const risky = hs.filter(h => h.crime > 50 || h.robbedUntil > s.t);
+    if ((!po.length && hs.some(h => h.level >= 2)) || (risky.length >= 4 && po.length < Math.ceil(hs.length / 22) + 1 && po.every(p => p.staff > 0))) {
+      const [ci, cj] = this.centroid(risky.length ? risky : hs);
+      this.build('police', ci, cj, 8, risky.length ? `${risky.length} 户招了贼` : '防盗贼');
     }
   }
 
@@ -537,6 +572,7 @@ export class Bot {
     T.silk = silk > (push ? 50 : 140) ? { mode: 'export', keep: push ? 30 : 80 } : rich4 >= 2 && s.avgStats(3).prod.silk < 8 ? { mode: 'import', keep: 40 } : { mode: 'none', keep: 60 };
     T.food = food > (push ? 500 : 900) ? { mode: 'export', keep: push ? 350 : 500 } : { mode: 'none', keep: 300 };
     // 茶、漆器、鱼肉：多了就卖；第四阶段自产不够时向商队进口补缺
+    for (const g of ['rice', 'wheat']) { const have = s.storageStock(g); T[g] = have > 600 ? { mode: 'export', keep: 300 } : s.stage >= 2 && have < 30 && s.money > 2500 ? { mode: 'import', keep: 120 } : { mode: 'none', keep: 200 }; }
     for (const g of ['iron', 'wine', 'ore', 'herb']) { const have = s.storageStock(g); T[g] = have > 140 ? { mode: 'export', keep: 80 } : { mode: 'none', keep: 60 }; }
     // 大工程缺的料：向商队、漕船进口补上
     const mon = this.B('drumtower').find(b => b.stage < 3) || this.B('wenmiao').find(b => b.stage < 3);

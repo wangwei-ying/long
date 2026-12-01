@@ -34,7 +34,7 @@ export function flowLinks(sim) {
   const link = (from, to, chain, extra = {}) => to && links.push({ from, to, chain, bad: BAD.has(from.icon) || BAD.has(to.icon), ...extra });
   const granaries = of('granary'), markets = of('market'), warehouses = of('warehouse'), silks = of('silk'), lacquers = of('lacquer');
   for (const b of all) {
-    if (b.type === 'farm') link(b, nearest(b, granaries), 'food');
+    if (b.type === 'farm' || b.type === 'paddy' || b.type === 'wheatfield') link(b, nearest(b, granaries), 'food');
     if (b.type === 'mulberry') link(b, nearest(b, silks), 'silk');
     if (b.type === 'silk') link(b, nearest(b, warehouses), 'silk');
     if (b.type === 'kiln') link(b, nearest(b, warehouses), 'pottery');

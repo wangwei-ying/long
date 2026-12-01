@@ -171,7 +171,7 @@ export function makeBuilding(type, level = 0, size = 1, opt = {}) {
   // 粟苗、牧草：同一株几何的实例，颜色随长势变
   if (M.crops) {
     const geo = T[M.crops.asset].getObjectByProperty('isMesh', true).geometry;
-    const mat = applyDetail(new THREE.MeshStandardMaterial({ color: M.crops.asset === 'grass' ? 0x7f9a48 : 0x5d8a3a, roughness: 0.9, side: THREE.DoubleSide }), 'plain');
+    const mat = applyDetail(new THREE.MeshStandardMaterial({ color: { grass: 0x7f9a48, rice: 0x5f9a3a, wheat: 0x6f9a3a }[M.crops.asset] || 0x5d8a3a, roughness: 0.9, side: THREE.DoubleSide }), 'plain');
     const im = new THREE.InstancedMesh(geo, mat, M.crops.count);
     im.instanceMatrix.array.set(M.crops.matrices); im.instanceMatrix.needsUpdate = true;
     im.castShadow = true; im.receiveShadow = true;
