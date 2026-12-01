@@ -28,8 +28,36 @@ async function inlineBytes(rel) {
   const bin = atob(d.slice(d.indexOf(',') + 1)), u = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
   if (!d.startsWith('data:application/gzip')) return u.buffer;
-  // 用浏览器自带的 gzip 解压（Response 只是读流，不发请求）
-  return new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  // 用浏览器自带的 gzip 解压（Response 只是读流，不发请求），再还原打包时转置差分过的几何
+  return unpackGlb(await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+}
+// 单页版的 glb：tools/pack_dist.py 把顶点按字节转置 + 逐顶点差分、索引按差分 + zigzag + 字节转置，好让 gzip 压得更小。这里原样还原
+function unpackGlb(buf) {
+  const dv = new DataView(buf);
+  if (buf.byteLength < 20 || dv.getUint32(0, true) !== 0x46546C67) return buf;
+  const jlen = dv.getUint32(12, true);
+  const js = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 20, jlen)));
+  const marks = js.extras?.jsPack;
+  if (!marks) return buf;
+  const bin = 20 + jlen + 8, u8 = new Uint8Array(buf);
+  for (const m of marks) {
+    const v = js.bufferViews[m.view], off = bin + (v.byteOffset || 0), len = v.byteLength, src = u8.slice(off, off + len);
+    if (m.kind === 'vertex') {
+      const st = m.stride, n = len / st;
+      for (let c = 0; c < st; c++) { let acc = 0; const base = c * n; for (let r = 0; r < n; r++) { acc = (acc + src[base + r]) & 255; u8[off + r * st + c] = acc; } }
+    } else {
+      const sz = m.size, n = len / sz;
+      let prev = 0;
+      for (let r = 0; r < n; r++) {
+        let z = 0;
+        for (let b = sz - 1; b >= 0; b--) z = z * 256 + src[b * n + r];
+        prev += z % 2 ? -(z + 1) / 2 : z / 2;
+        let val = prev;
+        for (let b = 0; b < sz; b++) { u8[off + r * sz + b] = val % 256; val = Math.floor(val / 256); }
+      }
+    }
+  }
+  return buf;
 }
 // 每个地址最多试两次，每次 40 秒超时
 async function fetchAsset(rel, as = 'arrayBuffer') {

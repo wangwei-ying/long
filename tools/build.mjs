@@ -24,11 +24,15 @@ function assetScript() {
   map['manifest.json'] = 'data:application/json;base64,' + readFileSync(join(dir, 'manifest.json')).toString('base64');
   // 单页版的模型去掉 meshopt 压缩：解压要用 WebAssembly，而预览页这类严格的内容安全策略不许运行 wasm
   const gltfpack = join(root, 'node_modules', '.bin', 'gltfpack'), tmp = join(tmpdir(), 'jiangshan-plain');
+  let warned = false;
   mkdirSync(tmp, { recursive: true });
   for (const f of readdirSync(join(dir, 'models')).filter(f => f.endsWith('.glb'))) {
     const out = join(tmp, f);
     execFileSync(gltfpack, ['-i', join(dir, 'models', f), '-o', out, '-kn', '-km'], { stdio: 'pipe' });
-    map[`models/${f}`] = 'data:application/gzip;base64,' + gzipSync(readFileSync(out), { level: 9 }).toString('base64');   // 浏览器自带 gzip 解压
+    // 再压一道：贴图重新编码、几何转置差分（见 tools/pack_dist.py）；没有 Python 就用原样
+    let packed = out;
+    try { execFileSync('python3', [join(root, 'tools', 'pack_dist.py'), out, out + '.p.glb'], { stdio: 'pipe' }); packed = out + '.p.glb'; } catch (e) { if (!warned) { console.warn('pack_dist.py 没跑成，单页版不做额外压缩：', String(e.stderr || e).slice(0, 200)); warned = true; } }
+    map[`models/${f}`] = 'data:application/gzip;base64,' + gzipSync(readFileSync(packed), { level: 9 }).toString('base64');   // 浏览器自带 gzip 解压
   }
   return `<script>window.__ASSETS = ${JSON.stringify(map)};</script>\n`;
 }
