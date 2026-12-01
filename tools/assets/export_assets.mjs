@@ -6,7 +6,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as THREE from 'three';
-import { makeBuilding, makeWalker, makeAnimal, makeFlag, makePlough, makeBridge, makeOreRocks, M } from './source.js';
+import { makeBuilding, makeWalker, makeAnimal, makeFlag, makePlough, makeBridge, makeOreRocks, makeBoat, M } from './source.js';
 import { makeTreeVariants } from './tree_source.js';
 import { BUILDINGS } from '../../src/config.js';
 
@@ -106,6 +106,7 @@ const SIZES = { farm: 3 };
 for (let lv = 0; lv <= 7; lv++) exportBuilding(`house${lv}`, makeBuilding('house', lv, 1), 1);
 for (const [t, d] of Object.entries(BUILDINGS)) {
   if (['select', 'road', 'clear', 'house', 'ruin'].includes(t)) continue;
+  if (d.monument) { for (let st = 0; st < 3; st++) exportBuilding(`${t}${st}`, makeBuilding(t, st, d.size), d.size); continue; }   // 大工程：地基、起架、落成三期
   exportBuilding(t, makeBuilding(t, 0, d.size), d.size);
 }
 for (const s of [1, 2, 3]) exportBuilding(`ruin${s}`, makeBuilding('ruin', 0, s), s);
@@ -115,7 +116,7 @@ for (const k of ['immigrant', 'cart', 'hauler', 'porter', 'peddler', 'priest', '
 // ---------- 家禽家畜 ----------
 for (const k of ['buffalo', 'pig', 'sheep', 'dog', 'donkey', 'donkeyPacked', 'hen', 'chicken', 'duck', 'goose']) exportAnimal(k);
 // ---------- 小件 ----------
-for (const [name, g] of [['flag_red', makeFlag('red')], ['flag_gold', makeFlag('gold')], ['plough', makePlough()], ['bridge', makeBridge()], ['ore_rocks0', makeOreRocks(0)], ['ore_rocks1', makeOreRocks(1)]]) {
+for (const [name, g] of [['flag_red', makeFlag('red')], ['flag_gold', makeFlag('gold')], ['plough', makePlough()], ['bridge', makeBridge()], ['ore_rocks0', makeOreRocks(0)], ['ore_rocks1', makeOreRocks(1)], ['boat', makeBoat()]]) {
   g.updateMatrixWorld(true); const inv = new THREE.Matrix4().copy(g.matrixWorld).invert(), parts = [];
   g.traverse(o => { if (o.isMesh) parts.push(part(o, inv, 'static')); });
   save(name, 'prop', parts);

@@ -140,6 +140,7 @@ export class World {
       if (!near) return { ok: false, reason: `须建在河边 ${R} 格内` };
     }
     if (def.nearMountain && !this.nearType(i, j, def.size, def.nearMountain, T_MOUNTAIN)) return { ok: false, reason: `须建在山脚 ${def.nearMountain} 格内` };
+    if (def.monument && [...this.buildings.values()].some(b => b.type === kind)) return { ok: false, reason: `全城只能建一座${def.name}` };
     if (def.onOre && this.oreAround(i, j, def.size, 1) < 1) return { ok: false, reason: '须建在铁矿脉上（地上发红、散着矿石的地方）' };
     if (def.nearForest && this.treesAround(i, j, def.size, 3) < def.nearForest) return { ok: false, reason: `须建在树林旁（周围三格内至少 ${def.nearForest} 棵树）` };
     return { ok: true, trees };
@@ -330,7 +331,7 @@ export class World {
     }
     for (const b of this.buildings.values()) {
       if (b.type === 'ruin') { splat(b.i + b.size / 2, b.j + b.size / 2, [-1.5, 2], sum, 'sum'); continue; }
-      const key = b.type === 'house' ? (b.level >= 3 ? 'house' + b.level : null) : b.type;
+      const key = b.type === 'house' ? (b.level >= 3 ? 'house' + b.level : null) : BUILDINGS[b.type].monument && b.stage < 3 ? 'site' : b.type;
       const src = key && FENGSHUI[key];
       if (src) splat(b.i + b.size / 2, b.j + b.size / 2, src, sum, 'sum');
     }

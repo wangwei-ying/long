@@ -2,7 +2,7 @@
 import { World } from '../src/world.js';
 import { Sim } from '../src/sim.js';
 import { seedStarter } from '../src/scenario.js';
-import { BUILDINGS, HOUSE_LEVELS, MAX_LEVEL, SIDE_TAX, FENGSHUI, WX_OF } from '../src/config.js';
+import { BUILDINGS, HOUSE_LEVELS, MAX_LEVEL, SIDE_TAX, FENGSHUI, WX_OF, TRADE, STAGES } from '../src/config.js';
 import { fengshuiPreview } from '../src/fsview.js';
 
 let a = 11;
@@ -464,6 +464,62 @@ const findSpot = (w, kind, pred = () => true) => {
   const w2 = new World(), s2 = new Sim(w2);
   s2.restore(JSON.parse(JSON.stringify(legacy)));
   check(w2.road[w2.idx(14, 20)] && w2.road[w2.idx(20, 24)] && B(w2, 'granary').length === 1 && w2.isConnected(B(w2, 'granary')[0]), '旧存档的路和建筑换算到大地图后位置不变、仍通官道');
+}
+
+// 17. 大工程：鼓楼分三期运料动工；文庙让周边人家有教化；码头的漕船做买卖；第五阶段
+{
+  const { w, s } = fresh();
+  run(s, 1);
+  const staffUp = () => { for (const h of B(w, 'house')) { h.level = Math.max(h.level, 2); h.pop = 12; h.food = 50; } };
+  const near = (k) => findSpot(w, k, (i, j) => w.roadsNear({ i, j, size: BUILDINGS[k].size }).some(q => w.reach[q]));
+  s.apply('warehouse', [near('warehouse')]);
+  const wh = B(w, 'warehouse')[0];
+  s.upgrade = s.upgrade; wh.lvl = 3;
+  s.apply('drumtower', [near('drumtower')]);
+  const dt = B(w, 'drumtower')[0];
+  check(!!dt && dt.stage === 0, '划出鼓楼工地');
+  check(!w.canPlace('drumtower', 2, 40).ok && /只能建一座/.test(w.canPlace('drumtower', 2, 40).reason), '鼓楼全城只能建一座');
+  for (let k = 0; k < 10; k++) { staffUp(); run(s, 0.1); }
+  check(dt.icon === '断料' && /备料/.test(dt.status), `货栈没料就停在备料：${dt.status}`);
+  const fill = () => Object.assign(wh.goods, { stone: 200, wood: 200, iron: 60 });
+  fill();
+  let hauled = false;
+  for (let k = 0; k < 60 && !hauled; k++) { staffUp(); run(s, 0.1); hauled = dt.mat.stone > 0 || dt.stage > 0; }
+  check(hauled && s.walkers.filter(x => x.kind === 'hauler').length + 1 >= 1, `运工从货栈把石料运到工地（${dt.mat.stone}）`);
+  for (let k = 0; k < 600 && dt.stage < 3; k++) { staffUp(); fill(); run(s, 0.1); }
+  if (dt.stage < 3) console.log('  鼓楼', dt.status, JSON.stringify(dt.mat), JSON.stringify(dt.inbound), dt.haulers, dt.staff, s.walkers.filter(x => x.kind === 'hauler').map(x => x.phase + x.good + x.carry).join(','));
+  check(dt.stage === 3 && dt.level === 2 && s.monumentsDone() === 1, `三期完工，鼓楼落成（第 ${dt.stage} 期）`);
+  w.computeFengshui();
+  check(w.fengshui[w.idx(dt.i + 1, dt.j + 4)] > 3, `鼓楼落成后周边风水大增（${w.fengshui[w.idx(dt.i + 1, dt.j + 4)].toFixed(1)}）`);
+  const hn = B(w, 'house').find(h => h.level >= 1 && Math.hypot(h.i - dt.i, h.j - dt.j) <= 10);
+  if (hn) {
+    const rise = () => { let r = 0; for (let k = 0; k < 200; k++) { Object.assign(hn, { burning: false, fireRisk: 0 }); s.updateHazards(hn, 0.1); if (!hn.burning) r += hn.fireRisk; } return r; };
+    s._drum = undefined; const covered = rise();
+    const keep = dt.stage; dt.stage = 2; s._drum = undefined; const bare = rise(); dt.stage = keep; s._drum = undefined;
+    check(covered < bare * 0.65, `鼓楼十格内的火险涨得慢一半（${covered.toFixed(0)} 对比没鼓楼 ${bare.toFixed(0)}）`);
+  } else check(false, '鼓楼附近有民居');
+  // 文庙：附近人家不用塾师也有教化
+  s.apply('wenmiao', [near('wenmiao')]);
+  const wm = B(w, 'wenmiao')[0];
+  check(!!wm, '划出文庙工地');
+  wm.stage = 3; wm.level = 2; s._wen = undefined; s.setWorkers(wm, 0);
+  const h2 = B(w, 'house').find(h => Math.hypot(h.i - wm.i - 1.5, h.j - wm.j - 1.5) <= 10);
+  if (h2) { h2.eduUntil = -1; s.updateHouse(h2, 0.01); check(h2.edu, '文庙十格内的人家都有教化'); } else check(false, '文庙附近有民居');
+  // 码头与漕船
+  const dp = findSpot(w, 'dock', (i, j) => w.roadsNear({ i, j, size: 2 }).some(q => w.reach[q])) || (() => { const road = []; for (let i = 27; i <= 34; i++) road.push([i, 24]); s.apply('road', road); return findSpot(w, 'dock', (i, j) => w.roadsNear({ i, j, size: 2 }).some(q => w.reach[q])); })();
+  s.apply('dock', [dp]);
+  const dock = B(w, 'dock')[0];
+  check(!!dock, '河边建成码头');
+  wh.goods.pottery = 300; s.trade.pottery = { mode: 'export', keep: 0 };
+  const inc0 = s.record.tradeIncome;
+  let boat = null, traded = false;
+  for (let k = 0; k < 120 && !traded; k++) { staffUp(); run(s, 0.1); boat = boat || s.walkers.find(x => x.kind === 'boat'); traded = s.record.tradeIncome > inc0 && s.lastTrade; }
+  if (!boat) console.log('  码头', dock.staff, dock.need, dock.status, w.isConnected(dock), s.nextBoat, s.t);
+  check(!!boat, '漕船从南边顺河上来');
+  check(traded, `漕船买走陶器，收入 ${s.record.tradeIncome - inc0} 文`);
+  const sold = s.lastTrade?.sold?.pottery || 0;
+  check(sold > TRADE.cap.pottery && sold <= Math.round(TRADE.cap.pottery * TRADE.boatCap), `一船装得比商队多（陶器 ${sold}，商队上限 ${TRADE.cap.pottery}）`);
+  check(STAGES.length === 5 && STAGES[4].goals.some(g => g.id === 'monument'), '第五阶段「千秋之志」要建成一座大工程');
 }
 
 console.log(`\n${pass} 项通过，${fail} 项未通过`);

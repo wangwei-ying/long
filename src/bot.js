@@ -4,7 +4,7 @@ import { fengshuiPreview } from './fsview.js';
 
 // 装饰：按预览算出的风水增益挑种类和位置
 const DECOS = ['bamboo', 'pond', 'rockery', 'lions', 'archway'];
-const GOOD = { pottery: '陶器', silk: '丝绸' };
+const GOOD = { pottery: '陶器', silk: '丝绸', stone: '石料', wood: '木料' };
 const FS_NEED = [0, 0, FENGSHUI_L3, FENGSHUI_L4, FENGSHUI_L5, FENGSHUI_L6, FENGSHUI_L7, 99];
 
 const line = (i0, j0, i1, j1) => {
@@ -58,7 +58,12 @@ export class Bot {
   }
   B(type) { return [...this.w.buildings.values()].filter(b => b.type === type); }
   get houses() { return this.B('house'); }
-  fits(kind, i, j) { return this.w.canPlace(kind, i, j).ok; }
+  fits(kind, i, j) {
+    if (!this.w.canPlace(kind, i, j).ok) return false;
+    // 矿脉留给铁矿
+    if (kind !== 'mine' && kind !== 'road' && this.w.footprint(i, j, BUILDINGS[kind].size).some(([x, y]) => this.w.ore[this.w.idx(x, y)])) return false;
+    return true;
+  }
   roadOK(kind, i, j) {
     if (kind === 'well' || kind === 'garden' || kind === 'levee' || BUILDINGS[kind].deco) return true;
     const b = { i, j, size: BUILDINGS[kind].size, type: kind };
@@ -122,6 +127,7 @@ export class Bot {
     this.provisions();
     this.luxury();
     this.ironAndWine();
+    this.monuments();
     this.culture();
     this.decorate();
     this.safety();
@@ -184,7 +190,7 @@ export class Bot {
     const vacancy = hs.reduce((a, h) => a + (h.level ? HOUSE_LEVELS[h.level].cap - h.pop : 0), 0);
     // 第三阶段以后要给新产业留出劳力富余
     const short = s.demand + (s.stage >= 3 ? 30 : 0) > s.workforce;
-    const wantPop = s.stage >= 3 ? 1000 : s.stage >= 2 ? 700 : s.stage >= 1 ? 420 : 190;
+    const wantPop = s.stage >= 4 ? 1250 : s.stage >= 3 ? 1000 : s.stage >= 2 ? 700 : s.stage >= 1 ? 420 : 190;
     if (lots >= 4 || (vacancy > 20 && !short)) return;
     if (s.population > wantPop && !short) return;
     this.addLots(6);
@@ -280,6 +286,34 @@ export class Bot {
     if (n('brewery') < Math.min(2, Math.ceil(wineT / 10)) && ok('brewery') && this.build('brewery', 20, 14, 12, `米酒目标 ${Math.round(wineT)}/月`)) return;
   }
 
+  // 第五阶段：建鼓楼（材料：石料、木料、铁器），码头的漕船多做买卖
+  monuments() {
+    const s = this.s;
+    if (s.stage < 2) return;
+    if (!this.B('dock').length && s.money > 3000 && this.affordJobs('dock')) { if (this.build('dock', 33, 22, 10, '漕船做买卖')) return; }
+    if (s.stage < 4) return;
+    const dt = this.B('drumtower')[0];
+    if (!dt) {
+      if (!this.can(BUILDINGS.drumtower.cost, 800)) return;
+      const [ci, cj] = this.centroid(this.houses.filter(h => h.level >= 5));
+      if (this.build('drumtower', ci, cj, 8, '千秋之志：建鼓楼') || this.build('drumtower', 24, 20, 12, '千秋之志：建鼓楼') || this.makeRoom('drumtower', ci, cj)) return;
+      return;
+    }
+    // 进口的货卸不下（货栈满了）：再建货栈
+    const stuck = [...this.B('tradepost'), ...this.B('dock')].some(b => b.icon === '满仓' || Object.values(b.out).some(v => v >= 1));
+    if (stuck && this.B('warehouse').length < 7 && this.pace('wh5', 2) && this.build('warehouse', 27, 26, 12, '进口的货卸不下')) return;
+    // 缺什么料就多建一处出料的地方
+    if (dt.stage < 3 && this.pace('monument', 2)) {
+      const need = s.monumentNeed(dt), have = g => s.storageStock(g);
+      // 缺铁：先开矿（不等劳力富余，大工程优先）
+      if (need.iron > have('iron') && !this.B('mine').length && this.can(BUILDINGS.mine.cost, 300) && this.build('mine', 30, 8, 14, '鼓楼要铁器')) return;
+      if (need.iron > have('iron') && this.B('mine').length && !this.B('smithy').length && this.build('smithy', 34, 12, 12, '鼓楼要铁器')) return;
+      if (need.wood > have('wood') && this.B('lumber').length < 4 && this.affordJobs('lumber')) for (const [ai, aj] of [[12, 35], [24, 34], [8, 12], [17, 11]]) if (this.build('lumber', ai, aj, 10, '鼓楼要木料')) return;
+      if (need.stone > have('stone') && this.B('quarry').length < 3 && this.affordJobs('quarry')) { if (this.build('quarry', 21, 9, 14, '鼓楼要石料')) return; }
+      if (need.iron > have('iron') && this.B('smithy').length < 3 && this.B('mine').length && this.affordJobs('smithy')) this.build('smithy', 34, 12, 12, '鼓楼要铁器');
+    }
+  }
+
   fengshui() {
     let n = 0;
     for (const h of this.houses) {
@@ -329,7 +363,7 @@ export class Bot {
     const s = this.s;
     if (s.stage < 3) return;
     const short = s.demand > s.workforce;
-    for (const [types, good, hi, lo] of [[['kiln'], 'pottery', 150, 60], [['silk', 'mulberry'], 'silk', 120, 40]]) {
+    for (const [types, good, hi, lo] of [[['kiln'], 'pottery', 150, 60], [['silk', 'mulberry'], 'silk', 120, 40], [['quarry'], 'stone', 260, 120], [['lumber'], 'wood', 280, 120]]) {
       const stock = s.storageStock(good);
       for (const t of types) {
         const list = this.B(t).sort((a, b) => a.id - b.id);
@@ -498,6 +532,9 @@ export class Bot {
     T.food = food > (push ? 500 : 900) ? { mode: 'export', keep: push ? 350 : 500 } : { mode: 'none', keep: 300 };
     // 茶、漆器、鱼肉：多了就卖；第四阶段自产不够时向商队进口补缺
     for (const g of ['iron', 'wine', 'ore', 'herb']) { const have = s.storageStock(g); T[g] = have > 140 ? { mode: 'export', keep: 80 } : { mode: 'none', keep: 60 }; }
+    // 大工程缺的料：向商队、漕船进口补上
+    const mon = this.B('drumtower').find(b => b.stage < 3) || this.B('wenmiao').find(b => b.stage < 3);
+    if (mon) for (const [g, n] of Object.entries(s.monumentNeed(mon))) if (s.storageStock(g) < n) T[g] = { mode: 'import', keep: Math.ceil(n) + 20 };
     for (const g of ['tea', 'lacquer', 'fish', 'meat', 'milk', 'egg', 'cloth', 'wool']) {
       const have = s.storageStock(g);
       T[g] = have > 160 ? { mode: 'export', keep: 100 }

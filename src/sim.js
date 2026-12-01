@@ -10,10 +10,11 @@ import {
   LACQUER_BATCH, LACQUER_MONTHS, LACQUER_OUT, LACQUER_WOOD, LUMBER_MONTHS, LUMBER_YIELD, SILK_OUT,
   EDU_MONTHS, OPERA_MONTHS, BLD_MAX_LEVEL, LV_MULT, UPGRADE, WEAVE_BATCH, WEAVE_MONTHS, CLOTH_OUT, BONUS_GOODS,
   MINE_MONTHS, MINE_YIELD, HERB_MONTHS, HERB_YIELD, SMELT_BATCH, SMELT_WOOD, SMELT_OUT, SMELT_MONTHS, BREW_BATCH, BREW_OUT, BREW_MONTHS,
+  MONUMENTS, MONUMENT_HAULERS, MONUMENT_TRIP,
   PLAGUE, HEALTH_MONTHS, QUARRY_MONTHS, QUARRY_YIELD, FELL_PER_HARVEST, REGROW_MONTHS, FELL_RADIUS, BRIDGE_COST, BRIDGE_STONE, T_WATER, T_GRASS,
 } from './config.js';
 
-const SPEED = { hauler: 1.25, immigrant: 1.7, cart: 1.25, porter: 1.6, peddler: 1.5, priest: 1.3, teller: 1.35, scholar: 1.3, actor: 1.35, fireman: 2.4, watchman: 1.35, mason: 1.3, caravan: 1.15, doctor: 1.35 };
+const SPEED = { hauler: 1.25, immigrant: 1.7, cart: 1.25, porter: 1.6, peddler: 1.5, priest: 1.3, teller: 1.35, scholar: 1.3, actor: 1.35, fireman: 2.4, watchman: 1.35, mason: 1.3, caravan: 1.15, doctor: 1.35, boat: 1.6 };
 // 每种货存在哪类建筑里：粮仓（粮鱼肉）、货栈（陶丝茶漆器），半成品直接进作坊
 const STORE_OF = { stone: 'warehouse', ore: 'smithy', herb: 'apothecary', iron: 'warehouse', wine: 'warehouse', wool: 'textile', cloth: 'warehouse', milk: 'granary', egg: 'granary', hay: 'pasture', food: 'granary', fish: 'granary', meat: 'granary', pottery: 'warehouse', silk: 'warehouse', tea: 'warehouse', lacquer: 'warehouse', wood: 'warehouse', cocoon: 'silk', sap: 'lacquer' };
 const SILK_COCOON_CAP = 120, KILN_OUT_CAP = 60, SAP_CAP = 120, WOOD_CAP = 30, FEED_CAP = 60, ORE_CAP = 120, GRAIN_CAP = 90;
@@ -83,6 +84,7 @@ export class Sim {
     this.over = false;
     this.lastTrade = null;
     this.regrow = [];      // 砍过的树：[格子, 长回来的时间, 树种]
+    this.nextBoat = null;
   }
   get deadlineT() { return DEADLINE_YEARS * 12; }
 
@@ -130,6 +132,7 @@ export class Sim {
   get monthName() { return MONTHS[Math.floor(this.t) % 12]; }
   dateText() { return `第${toCN(this.year)}年 ${this.monthName}`; }
   countHouses(level) { let n = 0; for (const b of this.w.buildings.values()) if (b.type === 'house' && b.level >= level) n++; return n; }
+  monumentsDone() { let n = 0; for (const b of this.w.buildings.values()) if (MONUMENTS[b.type] && b.stage >= 3) n++; return n; }
   countType(t) { let n = 0; for (const b of this.w.buildings.values()) if (b.type === t) n++; return n; }
   totalFood() { let f = 0; for (const b of this.w.buildings.values()) if (b.type === 'granary') f += b.food + b.fish + b.meat; return Math.round(f); }
   totalGoods(g) { let f = 0; for (const b of this.w.buildings.values()) if (b.type === 'warehouse') f += b.goods[g]; return Math.round(f); }
@@ -231,7 +234,8 @@ export class Sim {
       case 'teahouse': Object.assign(b, { tellerOut: false, cd: 1 }); break;
       case 'firehouse': Object.assign(b, { watchOut: false, teamOut: false, cd: 1 }); break;
       case 'repair': Object.assign(b, { masonOut: false, cd: 1 }); break;
-      case 'tradepost': Object.assign(b, { out: zeros(ALL_GOODS), cartOut: false }); break;
+      case 'tradepost': case 'dock': Object.assign(b, { out: zeros(ALL_GOODS), cartOut: false }); break;
+      case 'drumtower': case 'wenmiao': Object.assign(b, { stage: 0, level: 0, prog: 0, mat: { stone: 0, wood: 0, iron: 0, lacquer: 0 }, inbound: {}, haulers: 0 }); break;
     }
   }
 
@@ -240,7 +244,7 @@ export class Sim {
     const W = this.w;
     const roads = []; for (let k = 0; k < W.road.length; k++) if (W.road[k]) roads.push(k);
     return {
-      v: 4, N: W.N, regrow: this.regrow, seed: W.seed, money: this.money, t: this.t, stage: this.stage, goalsDone: [...this.goalsDone],
+      v: 4, N: W.N, regrow: this.regrow, nextBoat: this.nextBoat, seed: W.seed, money: this.money, t: this.t, stage: this.stage, goalsDone: [...this.goalsDone],
       record: this.record, trade: this.trade, history: this.history || [], cur: this.cur, nextCaravan: this.nextCaravan, floodComing: this.floodComing, debtMonths: this.debtMonths, won: this.won, over: this.over,
       nextId: W.nextId, roads, trees: Array.from(W.tree).join(''),
       buildings: [...W.buildings.values()].map(b => { const o = { ...b }; delete o.status; delete o.wxInfo; return o; }),
@@ -261,7 +265,7 @@ export class Sim {
       const b = { ...o };
       const fresh = { id: b.id, type: b.type }; this.initState(fresh);
       for (const key of ['goods', 'stock', 'out']) if (fresh[key] && typeof fresh[key] === 'object' && b[key]) b[key] = { ...fresh[key], ...b[key] };
-      const merged = Object.assign(fresh, b, { outTo: null, haulOut: false, cartOut: false, porterOut: false, peddlers: 0, priestOut: false, tellerOut: false, scholarOut: false, actorOut: false, doctorOut: false, watchOut: false, teamOut: false, masonOut: false, fireTeam: false, incoming: 0 });
+      const merged = Object.assign(fresh, b, { outTo: null, haulOut: false, cartOut: false, porterOut: false, peddlers: 0, priestOut: false, tellerOut: false, scholarOut: false, actorOut: false, doctorOut: false, watchOut: false, teamOut: false, masonOut: false, fireTeam: false, incoming: 0, haulers: 0, inbound: {} });
       W.buildings.set(merged.id, merged);
       for (const [x, y] of W.footprint(merged.i, merged.j, merged.size)) W.occ[W.idx(x, y)] = merged.id;
     }
@@ -274,7 +278,7 @@ export class Sim {
     const fix = st => { const o = { ...this.blankStats(), ...st }; o.prod = { ...zeros(ALL_GOODS), ...st.prod }; o.cons = { ...zeros(ALL_GOODS), ...st.cons }; return o; };
     this.history = this.history.map(fix);
     if (d.cur) this.cur = fix(d.cur);
-    this.nextCaravan = d.nextCaravan ?? null; this.floodComing = d.floodComing ?? null; this.flood = null;
+    this.nextCaravan = d.nextCaravan ?? null; this.nextBoat = d.nextBoat ?? null; this.floodComing = d.floodComing ?? null; this.flood = null;
     this.debtMonths = d.debtMonths || 0; this.won = !!d.won; this.over = !!d.over;
     if (W.flooded) W.flooded.fill(0);
     this.walkers = [];
@@ -309,7 +313,8 @@ export class Sim {
         case 'market': this.updateMarket(b, dt); break;
         case 'temple': case 'teahouse': case 'academy': case 'opera': case 'repair': this.updateRoamer(b, dt, ...ROAMERS[b.type]); break;
         case 'firehouse': this.updateRoamer(b, dt, 'watchman', 'watchOut', 4, 40, '巡更人上街了', '水龙待命'); this.dispatchFire(b); break;
-        case 'tradepost': this.updateTradepost(b); break;
+        case 'tradepost': case 'dock': this.updateTradepost(b); break;
+        case 'drumtower': case 'wenmiao': this.updateMonument(b, dm); break;
         case 'granary': case 'warehouse': {
           const full = this.room({ ...b, need: 0 }, b.type === 'granary' ? 'food' : 'pottery') <= 1;
           b.active = b.staff > 0;
@@ -338,13 +343,22 @@ export class Sim {
     for (const b of this.w.buildings.values()) {
       if (b.type === 'house') { pop += b.pop; pool += b.pop * WORK_SHARE[b.level]; continue; }
       const base = BUILDINGS[b.type].workers || 0;
-      const need = base ? Math.min(this.maxWorkers(b), b.want ?? Infinity) : 0;
+      const done = MONUMENTS[b.type] && b.stage >= 3;   // 大工程建成后工匠散了
+      const need = base && !done ? Math.min(this.maxWorkers(b), b.want ?? Infinity) : 0;
       b.need = need; b.staff = 0; b.eff = base ? 0 : 1;
       b.paused = !!base && b.want === 0;
       if (need && !b.burning && this.w.isConnected(b)) jobs.push(b);
     }
     pool = Math.floor(pool);
-    jobs.sort((a, b) => (LABOR_PRIORITY[a.type] ?? 9) - (LABOR_PRIORITY[b.type] ?? 9) || a.id - b.id);
+    // 大工程还缺的料：出这种料的作坊优先分到工人
+    const urgent = new Set();
+    if ((this.laborTick = (this.laborTick || 0) + 1) % 20 === 1 || !this.urgentTypes) {
+      const PRODUCERS = { iron: ['smithy', 'mine'], stone: ['quarry'], wood: ['lumber'], lacquer: ['lacquer', 'grove'] };
+      for (const g in PRODUCERS) if (this.reserved(g) > this.storageStock(g)) PRODUCERS[g].forEach(t => urgent.add(t));
+      this.urgentTypes = urgent;
+    }
+    const prio = b => this.urgentTypes.has(b.type) ? 1.5 : (LABOR_PRIORITY[b.type] ?? 9);
+    jobs.sort((a, b) => prio(a) - prio(b) || a.id - b.id);
     let left = pool, demand = 0;
     for (const b of jobs) {
       demand += b.need;
@@ -422,7 +436,8 @@ export class Sim {
   updateHazards(b, dm) {
     if (b.type === 'ruin' || b.type === 'levee') return;
     if (b.type === 'house' && b.level > 0) this.updatePlague(b, dm);
-    const fr = b.type === 'house' ? FIRE_RATE.house[b.level] : (FIRE_RATE[b.type] || 0);
+    let fr = b.type === 'house' ? FIRE_RATE.house[b.level] : (FIRE_RATE[b.type] || 0);
+    if (fr && this.drumCover && this.drumCover(b)) fr *= 0.5;   // 鼓楼更鼓报警，火险涨得慢
     if (fr && !b.burning) {
       b.fireRisk = Math.min(100, b.fireRisk + fr * dm * (0.6 + Math.random() * 0.8));
       // 火险越高越可能出意外：即使有巡更，偶尔也会走水
@@ -549,6 +564,12 @@ export class Sim {
       if (this.nextCaravan == null) this.nextCaravan = tm + 1;
       if (tm >= this.nextCaravan && !this.walkers.some(w => w.kind === 'caravan')) { this.spawnCaravan(tps[0]); this.nextCaravan = tm + TRADE.every; }
     }
+    // 漕船：有码头就每几个月来一船
+    const docks = [...W.buildings.values()].filter(b => b.type === 'dock' && b.staff > 0 && W.isConnected(b));
+    if (docks.length) {
+      if (this.nextBoat == null) this.nextBoat = tm + 2;
+      if (tm >= this.nextBoat && !this.walkers.some(w => w.kind === 'boat')) { this.spawnBoat(docks[0]); this.nextBoat = tm + TRADE.boatEvery; }
+    }
     // 亏空与期限
     if (this.money < DEBT_LIMIT) {
       this.debtMonths++;
@@ -614,16 +635,41 @@ export class Sim {
     wk.approach = 8; // 先从地图外的官道走进来
     this.msg('西边官道来了一支商队', 'info');
   }
-  doTrade(tp, wk) {
+  // 漕船沿河中线从南边地图外驶来，停在码头旁
+  spawnBoat(dock) {
+    const W = this.w, pts = [], jy = dock.j + dock.size / 2;
+    for (let v = W.N + 10; v >= jy; v -= 0.5) pts.push([W.riverCenter(v), v]);
+    // 不走路网：自己按河道折线走
+    const wk = { id: this.nextWalker++, kind: 'boat', home: dock.id, target: dock.id, path: [0], idx: 0, prog: 0, speed: SPEED.boat, carry: 0, good: null,
+      load: zeros(ALL_GOODS), phase: 'sail', steps: 0, served: new Set(), visited: new Set(), dead: false, pts, s: 0, wait: 0 };
+    this.walkers.push(wk);
+    this.msg('南边河上来了一船漕船', 'info');
+    return wk;
+  }
+  advanceBoat(wk, dt) {
+    const L = wk.pts.length - 1;
+    if (wk.phase === 'sail') {
+      wk.s = Math.min(L, wk.s + wk.speed * dt * 2);
+      if (wk.s >= L) { wk.phase = 'moored'; wk.wait = 3; const d = this.w.buildings.get(wk.target); if (d) this.doTrade(d, wk, true); }
+    } else if (wk.phase === 'moored') {
+      wk.wait -= dt;
+      if (wk.wait <= 0) wk.phase = 'away';
+    } else {
+      wk.s -= wk.speed * dt * 2;
+      if (wk.s <= 0) wk.dead = true;
+    }
+  }
+  doTrade(tp, wk, boat = false) {
     let income = 0, cost = 0;
+    const capOf = g => Math.round(TRADE.cap[g] * (boat ? TRADE.boatCap : 1)), sellOf = g => TRADE.sell[g] * (boat ? TRADE.boatSell : 1);
     const sold = {}, bought = {};
     for (const g of ALL_GOODS) {
       const set = this.trade[g], have = this.storageStock(g);
       if (set.mode === 'export') {
-        const amt = Math.floor(Math.min(TRADE.cap[g], have - set.keep));
-        if (amt > 0) { this.storageTake(g, amt); income += amt * TRADE.sell[g]; sold[g] = amt; wk.load[g] = (wk.load[g] || 0) + amt; }
+        const amt = Math.floor(Math.min(capOf(g), have - set.keep));
+        if (amt > 0) { this.storageTake(g, amt); income += amt * sellOf(g); sold[g] = amt; wk.load[g] = (wk.load[g] || 0) + amt; }
       } else if (set.mode === 'import') {
-        const amt = Math.floor(Math.min(TRADE.cap[g], set.keep - have - tp.out[g]));
+        const amt = Math.floor(Math.min(capOf(g), set.keep - have - tp.out[g]));
         const c = amt * TRADE.buy[g];
         if (amt > 0 && this.money - c >= 0) { this.money -= c; cost += c; tp.out[g] += amt; bought[g] = amt; }
       }
@@ -635,8 +681,8 @@ export class Sim {
     const names = o => Object.entries(o).map(([g, n]) => `${GOOD_NAME[g]} ${n}`).join('、');
     if (income || cost) {
       this.record.trades++;
-      this.msg(`商队成交：${income ? `卖出 ${names(sold)}，得 ${income} 文` : ''}${income && cost ? '；' : ''}${cost ? `买进 ${names(bought)}，花 ${cost} 文` : ''}`, 'coin');
-    } else this.msg('商队来了，但没有可买卖的货（在「商队」面板设定出口、进口）');
+      this.msg(`${boat ? '漕船' : '商队'}成交：${income ? `卖出 ${names(sold)}，得 ${income} 文` : ''}${income && cost ? '；' : ''}${cost ? `买进 ${names(bought)}，花 ${cost} 文` : ''}`, 'coin');
+    } else this.msg(`${boat ? '漕船' : '商队'}来了，但没有可买卖的货（在「商队」面板设定出口、进口）`);
     this.lastTrade = { date: this.dateText(), sold, bought, income, cost };
   }
   updateTradepost(b) {
@@ -644,7 +690,8 @@ export class Sim {
     b.active = b.staff > 0;
     b.icon = b.staff > 0 ? null : '缺工';
     const pending = Object.values(b.out).reduce((a, c) => a + c, 0);
-    b.status = b.staff <= 0 ? '无人做工，商队不会来' : pending > 0 ? '正把进口的货送进仓库' : `等候商队（${this.nextCaravan != null ? Math.max(0, this.nextCaravan - Math.floor(this.t)) + ' 个月后' : '下月'}）`;
+    const who = b.type === 'dock' ? '漕船' : '商队', next = b.type === 'dock' ? this.nextBoat : this.nextCaravan;
+    b.status = b.staff <= 0 ? `无人做工，${who}不会来` : pending > 0 ? '正把进口的货送进仓库' : `等候${who}（${next != null ? Math.max(0, next - Math.floor(this.t)) + ' 个月后' : '下月'}）`;
     if (!b.cartOut && b.staff > 0) for (const g of ALL_GOODS) {
       if (b.out[g] < 1) continue;
       const amt = Math.min(b.out[g], 100);
@@ -924,6 +971,72 @@ export class Sim {
     }
   }
 
+  // ---------- 大工程：分期运料、动工 ----------
+  // 在建大工程还缺的料：货栈里先替它留着
+  reserved(g) {
+    let n = 0;
+    // 派出的运工还没到货栈时，料也得留着，所以按还差的全数留
+    for (const b of this.w.buildings.values()) if (MONUMENTS[b.type] && b.stage < 3) n += this.monumentNeed(b)[g] || 0;
+    return n;
+  }
+  monumentNeed(b) {
+    const st = MONUMENTS[b.type].stages[b.stage];
+    if (!st) return {};
+    const out = {};
+    for (const g in st) if (b.mat[g] < st[g]) out[g] = st[g] - b.mat[g];
+    return out;
+  }
+  updateMonument(b, dm) {
+    const M = MONUMENTS[b.type];
+    if (!this.w.isConnected(b)) { b.status = '未与官道连通'; b.icon = '无路'; b.active = false; return; }
+    b.active = false; b.icon = null;
+    if (b.stage >= 3) { b.status = '已经建成'; b.active = true; return; }
+    const need = this.monumentNeed(b), lack = Object.keys(need);
+    // 已在路上的料不再重复派人去拉
+    const todo = {}; for (const g of lack) { const left = need[g] - (b.inbound[g] || 0); if (left > 0) todo[g] = left; }
+    const nm = g => GOOD_NAME[g];
+    if (b.staff <= 0) { b.status = `第${'一二三'[b.stage]}期：没有工匠`; b.icon = '缺工'; }
+    else if (lack.length) {
+      b.status = `第${'一二三'[b.stage]}期备料：还差 ${lack.map(g => `${nm(g)} ${Math.ceil(need[g])}`).join('、')}`;
+      // 运工去货栈拉料，最多几路同时跑
+      for (let n = b.haulers || 0; n < MONUMENT_HAULERS; n++) {
+        const want = Object.keys(todo);
+        if (!want.length) break;
+        const r = this.route(b, g => g.type === 'warehouse' && want.some(x => (g.goods[x] || 0) >= 1));
+        if (!r) { if (!b.haulers) { b.icon = '断料'; b.status += '（货栈里没有）'; } break; }
+        const wh = this.w.buildings.get(r.target), good = want.sort((x, y) => todo[y] - todo[x]).find(x => (wh.goods[x] || 0) >= 1);
+        const plan = Math.min(MONUMENT_TRIP, Math.ceil(todo[good]));
+        b.haulers = (b.haulers || 0) + 1;
+        b.inbound[good] = (b.inbound[good] || 0) + plan;
+        this.spawn('hauler', b, r.path, { target: r.target, good, monument: true, plan });
+        todo[good] -= plan;
+        if (todo[good] <= 0) delete todo[good];
+      }
+    } else {
+      b.prog += dm / M.months * Math.min(1.5, b.eff);
+      b.active = true;
+      b.status = `第${'一二三'[b.stage]}期动工中：${Math.round(b.prog * 100)}%`;
+      if (b.prog >= 1) {
+        b.prog = 0;
+        for (const g in b.mat) { this.cur.cons[g] += b.mat[g]; b.mat[g] = 0; }
+        b.stage++;
+        b.level = b.stage >= 3 ? 2 : 1;
+        this.w.emit('update', b);
+        if (b.stage >= 3) { this._drum = this._wen = undefined; this.fsDirty = true; this.w.recomputeAll(); this.msg(`${BUILDINGS[b.type].name}落成！`, 'good'); this.emit('monument', b); }
+        else this.msg(`${BUILDINGS[b.type].name}第${'一二三'[b.stage - 1]}期完工`, 'good');
+      }
+    }
+  }
+  // 鼓楼建成后，十格内的建筑火险涨得慢
+  drumCover(b) {
+    const d = this._drum === undefined || this._drumT !== Math.floor(this.t * 4) ? (this._drumT = Math.floor(this.t * 4), this._drum = [...this.w.buildings.values()].find(x => x.type === 'drumtower' && x.stage >= 3) || null) : this._drum;
+    return d && Math.hypot(b.i - d.i, b.j - d.j) <= MONUMENTS.drumtower.fireRadius;
+  }
+  wenmiaoCover(b) {
+    const d = this._wen === undefined || this._wenT !== Math.floor(this.t * 4) ? (this._wenT = Math.floor(this.t * 4), this._wen = [...this.w.buildings.values()].find(x => x.type === 'wenmiao' && x.stage >= 3) || null) : this._wen;
+    return d && Math.hypot(b.i - d.i - 1.5, b.j - d.j - 1.5) <= MONUMENTS.wenmiao.eduRadius;
+  }
+
   // 药铺：有草药郎中才出诊，每趟用掉几份
   updateApothecary(b, dt) {
     if (!this.w.isConnected(b)) { b.status = '未与官道连通'; b.icon = '无路'; b.active = false; return; }
@@ -963,7 +1076,8 @@ export class Sim {
       const lack = g => s[g] < MARKET_WANT[g];
       // 粮食优先：缺粮时先去粮仓，其次轮流取货
       const toGranary = () => FOODS.some(lack) ? this.route(b, g => g.type === 'granary' && FOODS.some(f => lack(f) && g[f] >= 1)) : null;
-      const toWarehouse = () => MARKET_WARES.some(lack) ? this.route(b, g => g.type === 'warehouse' && MARKET_WARES.some(w => lack(w) && g.goods[w] >= 1)) : null;
+      const free = w => this.storageStock(w) - this.reserved(w) >= 1;
+      const toWarehouse = () => MARKET_WARES.some(lack) ? this.route(b, g => g.type === 'warehouse' && MARKET_WARES.some(w => lack(w) && g.goods[w] >= 1 && free(w))) : null;
       const foodFirst = s.food < MARKET_WANT.food * 0.6 || b.lastTrip === 'warehouse';
       const g1 = () => out.granary ? null : toGranary(), w1 = () => out.warehouse ? null : toWarehouse();
       const r = foodFirst ? (g1() || w1()) : (w1() || g1());
@@ -1051,7 +1165,7 @@ export class Sim {
     b.fs = b.fsBase + b.wxInfo.delta;
     b.faith = b.faithUntil > this.t;
     b.fun = b.funUntil > this.t;
-    b.edu = b.eduUntil > this.t;
+    b.edu = b.eduUntil > this.t || !!this.wenmiaoCover(b);   // 文庙附近的人家都算有教化
     b.opera = b.operaUntil > this.t;
     b.health = b.healthUntil > this.t;
     let target;
@@ -1116,7 +1230,7 @@ export class Sim {
       path, idx: 0, prog: 0, speed: SPEED[kind] * (0.9 + Math.random() * 0.2),
       carry: opt.carry || 0, good: opt.good || null, load: opt.load || zeros(MARKET_GOODS),
       phase: opt.roam ? 'roam' : 'out', steps: opt.roam || 0,
-      served: new Set(), visited: new Set([path[0]]), dead: false,
+      served: new Set(), visited: new Set([path[0]]), dead: false, monument: !!opt.monument, plan: opt.plan || 0,
     };
     this.walkers.push(wk);
     if (wk.phase === 'roam') this.serve(wk, path[0]);
@@ -1125,6 +1239,7 @@ export class Sim {
   }
 
   advance(wk, dt) {
+    if (wk.kind === 'boat') { this.advanceBoat(wk, dt); return; }
     if (wk.approach > 0) { wk.approach = Math.max(0, wk.approach - wk.speed * dt); return; }
     if (wk.phase === 'gone') { wk.depart += wk.speed * dt; if (wk.depart > 8) wk.dead = true; return; }
     wk.prog += wk.speed * dt;
@@ -1204,6 +1319,15 @@ export class Sim {
         wk.carry = 0; wk.dead = true;
         return;
       }
+      if (wk.kind === 'hauler' && wk.monument) {
+        const home = W.buildings.get(wk.home);
+        if (tgt && home && tgt.type === 'warehouse') {
+          const n = Math.max(0, Math.min(wk.plan || MONUMENT_TRIP, tgt.goods[wk.good] || 0));
+          tgt.goods[wk.good] -= n; wk.carry = n;
+        }
+        this.goHome(wk);
+        return;
+      }
       if (wk.kind === 'hauler') {
         const home = W.buildings.get(wk.home), H = home && haulSpec(home);
         if (tgt && H && tgt.type === H.from) {
@@ -1232,7 +1356,9 @@ export class Sim {
           tgt[f] -= n; wk.load[f] = n;
         }
         if (tgt.type === 'warehouse') for (const g of MARKET_WARES) {
-          const n = Math.min(60, tgt.goods[g], Math.max(0, MARKET_WANT[g] + 20 - s[g]));
+          // 大工程还缺的料先留着，挑夫只拿多出来的
+          const spare = Math.max(0, Math.min(tgt.goods[g], this.storageStock(g) - this.reserved(g)));
+          const n = Math.min(60, spare, Math.max(0, MARKET_WANT[g] + 20 - s[g]));
           tgt.goods[g] -= n; wk.load[g] = n;
         }
       }
@@ -1241,7 +1367,8 @@ export class Sim {
     }
     const home = W.buildings.get(wk.home);
     if (home && (wk.kind === 'porter' || wk.kind === 'peddler')) for (const g of MARKET_GOODS) { home.stock[g] += wk.load[g] || 0; wk.load[g] = 0; }
-    if (home && wk.kind === 'hauler' && wk.carry > 0) { const H = haulSpec(home); if (H) home[H.field] += wk.carry; wk.carry = 0; }
+    if (home && wk.kind === 'hauler' && wk.monument && wk.carry > 0) { home.mat[wk.good] = (home.mat[wk.good] || 0) + wk.carry; wk.carry = 0; }
+    else if (home && wk.kind === 'hauler' && wk.carry > 0) { const H = haulSpec(home); if (H) home[H.field] += wk.carry; wk.carry = 0; }
     if (home && wk.kind === 'cart' && wk.carry >= 1) {
       if (home.out && typeof home.out === 'object') home.out[wk.good] = (home.out[wk.good] || 0) + wk.carry;
       else if (typeof home.out === 'number') home.out += wk.carry;
@@ -1325,7 +1452,10 @@ export class Sim {
     const home = this.w.buildings.get(wk.home);
     if (home) {
       if (wk.kind === 'cart') home.cartOut = false;
-      if (wk.kind === 'hauler') home.haulOut = false;
+      if (wk.kind === 'hauler') {
+        if (wk.monument) { home.haulers = Math.max(0, (home.haulers || 1) - 1); if (home.inbound) home.inbound[wk.good] = Math.max(0, (home.inbound[wk.good] || 0) - (wk.plan || 0)); }
+        else home.haulOut = false;
+      }
       if (wk.kind === 'porter') { if (home.outTo && wk.tripType) home.outTo[wk.tripType] = false; home.porterOut = false; }
       if (wk.kind === 'peddler') home.peddlers = Math.max(0, (home.peddlers || 1) - 1);
       if (wk.kind === 'priest') home.priestOut = false;
@@ -1346,6 +1476,12 @@ export class Sim {
 
   walkerPose(wk) {
     const N = this.w.N;
+    if (wk.kind === 'boat') {
+      const L = wk.pts.length - 1, a = Math.min(L, Math.floor(wk.s)), b = Math.min(L, a + 1), t = wk.s - a;
+      const [ax, az] = wk.pts[a], [bx, bz] = wk.pts[b];
+      const dir = wk.phase === 'away' ? -1 : 1;
+      return { x: ax + (bx - ax) * t, z: az + (bz - az) * t, dx: (bx - ax) * dir || 0, dz: (bz - az) * dir || -dir };
+    }
     const a = wk.path[Math.min(wk.idx, wk.path.length - 1)];
     const b = wk.path[Math.min(wk.idx + 1, wk.path.length - 1)];
     const t = Math.min(1, wk.prog);

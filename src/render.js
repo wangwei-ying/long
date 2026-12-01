@@ -1,6 +1,6 @@
 // 渲染：地形着色器、河水着色器、天空与昼夜、实例化树木、建筑与步行者同步、水墨描边后期
 import * as THREE from 'three';
-import { N, MARGIN, WATER_Y, DAY_SECONDS, T_GRASS, T_MOUNTAIN, T_WATER } from './config.js';
+import { N, MARGIN, WATER_Y, DAY_SECONDS, T_GRASS, T_MOUNTAIN, T_WATER, BUILDINGS } from './config.js';
 import { makeBuilding, makeWalker, glowMats, makeProp, treeVariants } from './models.js';
 import { mulberry32 } from './noise.js';
 import { Post } from './post.js';
@@ -88,6 +88,18 @@ export class Renderer {
     this.updateHazards();
     this.updateMapProps();
     this.flow = new FlowLayer(this.scene);
+  }
+
+  // 码头、渔坊的栈桥（模型里朝 +x）转向有水的一侧
+  waterFacing(b) {
+    const W = this.world, s = b.size, wet = (x, y) => W.inside(x, y) && W.type[W.idx(x, y)] === T_WATER;
+    const side = (pts) => pts.filter(([x, y]) => wet(x, y)).length;
+    const e = side([...Array(s + 2).keys()].map(k => [b.i + s, b.j - 1 + k]).concat([...Array(s + 2).keys()].map(k => [b.i + s + 1, b.j - 1 + k])));
+    const wv = side([...Array(s + 2).keys()].map(k => [b.i - 1, b.j - 1 + k]).concat([...Array(s + 2).keys()].map(k => [b.i - 2, b.j - 1 + k])));
+    const n = side([...Array(s + 2).keys()].map(k => [b.i - 1 + k, b.j - 1]).concat([...Array(s + 2).keys()].map(k => [b.i - 1 + k, b.j - 2])));
+    const so = side([...Array(s + 2).keys()].map(k => [b.i - 1 + k, b.j + s]).concat([...Array(s + 2).keys()].map(k => [b.i - 1 + k, b.j + s + 1])));
+    const best = Math.max(e, wv, n, so);
+    return best === e ? 0 : best === wv ? Math.PI : best === n ? Math.PI / 2 : -Math.PI / 2;
   }
 
   // ---------- 地图上的小件：石桥、铁矿脉的矿石（实例化，一种一次画完） ----------
@@ -500,7 +512,7 @@ ${BRUSH_GLSL}`)
     const cam = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
     const out = {};
     for (const [key, type, level] of list) {
-      const g = makeBuilding(type, level, { farm: 3, granary: 2, market: 2, temple: 2, mulberry: 2, silk: 2, kiln: 2, warehouse: 2, teahouse: 2, tradepost: 2 }[type] || 1);
+      const g = makeBuilding(type, level, BUILDINGS[type]?.size || 1);
       g.traverse(o => { if (o.userData?.piles) for (const l of Object.values(o.userData.piles)) l.forEach(m => { m.visible = true; }); });
       for (const l of Object.values(g.userData.piles || {})) l.slice(0, 3).forEach(m => { m.visible = true; });
       scene.add(g);
@@ -621,6 +633,7 @@ ${BRUSH_GLSL}`)
     const cx = b.i + b.size / 2, cz = b.j + b.size / 2;
     g.position.set(cx - N / 2, Math.max(-0.02, this.world.heightAt(cx, cz)), cz - N / 2);
     if (b.type === 'house') g.rotation.y = this.houseFacing(b);
+    if (b.type === 'dock' || b.type === 'fishery') g.rotation.y = this.waterFacing(b);
     // 工位上的工人（人数随在岗比例显示）
     g.userData.workers = (g.userData.spots || []).map((sp, k) => {
       const w = makeWalker(sp.act);
@@ -683,7 +696,7 @@ ${BRUSH_GLSL}`)
     }
     if (this.ghost && this.ghost !== gh) this.ghost.visible = false;
     this.ghost = gh;
-    const size = { farm: 3, granary: 2, market: 2, temple: 2, mulberry: 2, silk: 2, kiln: 2, warehouse: 2, teahouse: 2, tradepost: 2 }[type] || 1;
+    const size = BUILDINGS[type]?.size || 1;
     const cx = i + size / 2, cz = j + size / 2;
     gh.position.set(cx - N / 2, 0.01, cz - N / 2);
     gh.userData.mat.color.set(valid ? 0x9fffb0 : 0xff7766);
@@ -856,6 +869,7 @@ ${BRUSH_GLSL}`)
       case 'warehouse': return { pottery: c(b.goods.pottery, 25), silk: c(b.goods.silk, 25), tea: c(b.goods.tea, 15), lacquer: c(b.goods.lacquer, 10), wood: c(b.goods.wood || 0, 20), cloth: c(b.goods.cloth || 0, 10), iron: c(b.goods.iron || 0, 10), wine: c(b.goods.wine || 0, 12), stone: c(b.goods.stone || 0, 20) };
       case 'mine': return { ore: b.growth >= 1 ? 99 : Math.floor(b.growth * 6) };
       case 'quarry': return { stone: b.growth >= 1 ? 99 : Math.floor(b.growth * 6) };
+      case 'dock': { const n = Object.values(b.out).reduce((a, v) => a + v, 0); return { pottery: c(n, 25), silk: c(n - 100, 25) }; }
       case 'herbs': return { herb: b.growth >= 1 ? 99 : Math.floor(b.growth * 4) };
       case 'smithy': return { ore: c(b.ore, 25), wood: c(b.wood, 8), iron: c(b.out, 4) };
       case 'brewery': return { grain: c(b.grain, 20), wine: c(b.out, 5) };
@@ -1042,11 +1056,15 @@ ${BRUSH_GLSL}`)
       if (wk.dead) continue;
       seen.add(wk.id);
       let g = this.walkerMeshes.get(wk.id);
-      if (!g) { g = makeWalker(wk.kind); this.scene.add(g); this.walkerMeshes.set(wk.id, g); }
+      if (!g) {
+        if (wk.kind === 'boat') { g = new THREE.Group(); const inner = makeProp('boat'); g.add(inner); g.userData.inner = inner; }
+        else g = makeWalker(wk.kind);
+        this.scene.add(g); this.walkerMeshes.set(wk.id, g);
+      }
       const p = this.sim.walkerPose(wk);
       // 走在石桥上：桥面高度
       const tk = Math.floor(p.z) * N + Math.floor(p.x);
-      const h = this.world.isBridge(tk) ? 0.1 : Math.max(0.0, this.world.heightAt(p.x, p.z));
+      const h = wk.kind === 'boat' ? WATER_Y - 0.04 : this.world.isBridge(tk) ? 0.1 : Math.max(0.0, this.world.heightAt(p.x, p.z));
       const bob = Math.abs(Math.sin(this.time * 9 + wk.id)) * 0.02 * (this.sim.speed > 0 ? 1 : 0);
       g.position.set(p.x - N / 2, h, p.z - N / 2);
       g.userData.inner.position.y = bob;

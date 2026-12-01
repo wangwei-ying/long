@@ -119,7 +119,7 @@ const inst = name => { if (!T[name]) throw new Error(`没有模型 ${name}`); re
 const named = (root, prefix) => { const out = []; root.traverse(o => { if (o.name.startsWith(prefix)) out.push(o); }); return out; };
 
 // ---------- 建筑 ----------
-export function buildingAsset(type, level = 0, size = 1) { return type === 'house' ? `house${level}` : type === 'ruin' ? `ruin${size}` : type; }
+export function buildingAsset(type, level = 0, size = 1) { return type === 'house' ? `house${level}` : type === 'ruin' ? `ruin${size}` : manifest.assets[type] ? type : `${type}${Math.min(2, level)}`; }   // 大工程按期数换模型
 // opt.instanced：主体、远景版、灯窗不挂在建筑上，交给渲染器的实例池（同款建筑一次画完）；
 // 列在 userData.statics 里：[{ key, role, geo, mat, rel }]，rel 是它相对建筑原点的矩阵
 export function makeBuilding(type, level = 0, size = 1, opt = {}) {

@@ -1482,6 +1482,192 @@ function makeApothecary() {
   return finish(g);
 }
 
+// ---------- 大工程：脚手架、鼓楼、文庙（三期：0 地基 1 起架 2 落成） ----------
+function scaffold(g, w, d, h, x, z) {
+  const nx = Math.max(2, Math.round(w / 0.3)), nz = Math.max(2, Math.round(d / 0.3));
+  const pts = [];
+  for (let k = 0; k <= nx; k++) pts.push([x - w / 2 + k * w / nx, z - d / 2], [x - w / 2 + k * w / nx, z + d / 2]);
+  for (let k = 1; k < nz; k++) pts.push([x - w / 2, z - d / 2 + k * d / nz], [x + w / 2, z - d / 2 + k * d / nz]);
+  for (const [px, pz] of pts) box(g, 0.016, h, 0.016, M.bamboo, px, 0, pz);
+  for (let y = 0.2; y < h; y += 0.22) {
+    for (const zz of [z - d / 2, z + d / 2]) box(g, w, 0.012, 0.012, M.bamboo, x, y, zz);
+    for (const xx of [x - w / 2, x + w / 2]) box(g, 0.012, 0.012, d, M.bamboo, xx, y, z);
+    box(g, w, 0.008, 0.08, M.wood, x, y + 0.012, z + d / 2 + 0.04);
+  }
+}
+function siteMaterials(g, x, z) {
+  for (let k = 0; k < 6; k++) box(g, 0.13, 0.07, 0.09, k % 2 ? M.stone : M.plinth, x + (k % 3) * 0.14, 0.02 + Math.floor(k / 3) * 0.07, z);
+  for (let k = 0; k < 4; k++) { const l = cyl(g, 0.025, 0.025, 0.5, 10, M.wood, x + 0.55, 0.045 + (k % 2) * 0.045, z - 0.05 + Math.floor(k / 2) * 0.06); l.rotation.z = Math.PI / 2; }
+  const tr = box(g, 0.012, 0.6, 0.012, M.wood, x - 0.3, 0.02, z); tr.rotation.z = 0.3;
+}
+
+// 鼓楼：砖砌高台（中开券洞）+ 重檐楼阁，楼上一面大鼓
+function makeDrumTower(stage) {
+  const g = new THREE.Group();
+  box(g, 2.7, 0.03, 2.7, stage < 2 ? M.dirt : M.paving, 0, 0, 0);
+  const W = 1.8, D = 1.6, H = 0.55;
+  if (stage === 0) {
+    box(g, W, 0.16, D, M.plinth, 0, 0.03, -0.1);
+    box(g, W * 0.8, 0.08, D * 0.7, M.stone, -0.1, 0.19, -0.15);
+    siteMaterials(g, -1.1, 1.0);
+    scaffold(g, W + 0.1, D + 0.1, 0.5, 0, -0.1);
+    spot(g, -0.6, 0.85, Math.PI, 'carry'); spot(g, 0.4, 0.85, Math.PI, 'dig'); spot(g, 1.05, 0.0, -Math.PI / 2, 'work'); spot(g, -1.05, -0.3, Math.PI / 2, 'work');
+    return finish(g);
+  }
+  // 高台：砖墙 + 券洞 + 垛口
+  box(g, W, H, D, M.stone, 0, 0.03, -0.1);
+  box(g, W + 0.06, 0.05, D + 0.06, M.plinth, 0, 0.03, -0.1);
+  box(g, 0.34, 0.34, 0.02, M.soot, 0, 0.03, -0.1 + D / 2 + 0.002);
+  const arch = add(g, cached('archTop', () => { const c = new THREE.CylinderGeometry(0.17, 0.17, 0.02, 20, 1, false, 0, Math.PI); c.rotateX(Math.PI / 2); c.rotateZ(Math.PI / 2); return c; }), M.soot, 0, 0.37, -0.1 + D / 2 + 0.003);
+  void arch;
+  for (let k = 0; k < 9; k++) for (const zz of [-0.1 - D / 2, -0.1 + D / 2]) box(g, 0.1, 0.06, 0.04, M.stone, -W / 2 + 0.1 + k * (W - 0.2) / 8, H + 0.03, zz);
+  for (let k = 0; k < 8; k++) for (const xx of [-W / 2, W / 2]) box(g, 0.04, 0.06, 0.1, M.stone, xx, H + 0.03, -0.1 - D / 2 + 0.1 + k * (D - 0.2) / 7);
+  // 登台的坡道
+  const ramp = box(g, 0.32, 0.04, 0.9, M.paving, W / 2 + 0.2, 0.25, 0.25); ramp.rotation.x = -0.55;
+  const top = H + 0.03, z = -0.15;
+  if (stage === 1) {
+    for (let k = 0; k <= 4; k++) for (const zz of [z - 0.4, z + 0.4]) cyl(g, 0.03, 0.035, 0.45, 10, M.wood, -0.6 + k * 0.3, top, zz);
+    box(g, 1.3, 0.04, 0.04, M.wood, 0, top + 0.45, z - 0.4); box(g, 1.3, 0.04, 0.04, M.wood, 0, top + 0.45, z + 0.4);
+    scaffold(g, 1.5, 1.1, 0.75, 0, z);
+    siteMaterials(g, -1.15, 1.05);
+    spot(g, -0.5, 0.9, Math.PI, 'carry'); spot(g, 0.5, 0.95, Math.PI, 'work'); spot(g, 1.15, -0.5, -Math.PI / 2, 'dig');
+    return finish(g);
+  }
+  // 楼阁：下层回廊 + 腰檐，上层楼 + 歇山顶
+  box(g, 1.24, 0.04, 0.94, M.plinth, 0, top, z);
+  box(g, 1.0, 0.36, 0.7, M.timber, 0, top + 0.04, z);
+  for (let k = 0; k <= 5; k++) for (const zz of [z - 0.45, z + 0.45]) cyl(g, 0.026, 0.03, 0.36, 10, M.timber, -0.58 + k * 0.232, top + 0.04, zz);
+  for (const x of [-0.3, -0.1, 0.1, 0.3]) box(g, 0.16, 0.26, 0.012, M.window, x, top + 0.08, z + 0.356);
+  brackets(g, 1.16, top + 0.42, z + 0.45, 9);
+  roof(g, 1.26, 0.98, 0.32, M.tile, null, 0, top + 0.46, z, { type: 'skirt', tMax: 0.5, over: 0.14, lift: 0.03, corner: 0.1, flare: 0.07, tipLen: 0.04 });
+  box(g, 0.86, 0.3, 0.56, M.timber, 0, top + 0.56, z);
+  for (const x of [-0.2, 0, 0.2]) box(g, 0.14, 0.2, 0.012, M.window, x, top + 0.6, z + 0.286);
+  brackets(g, 0.84, top + 0.86, z + 0.28, 7);
+  roof(g, 0.9, 0.62, 0.3, M.tile, null, 0, top + 0.9, z, { type: 'hip', over: 0.14, lift: 0.03, corner: 0.12, flare: 0.08, tipLen: 0.05, beasts: 2 });
+  // 大鼓（廊下架着）
+  const drum = cyl(g, 0.15, 0.15, 0.16, 24, M.clothRed, 0.48, top + 0.2, z + 0.52); drum.rotation.x = Math.PI / 2; drum.position.z = z + 0.52 - 0.08;
+  for (const s of [-1, 1]) cyl(g, 0.152, 0.152, 0.006, 24, M.plaster, 0.48, top + 0.2, z + 0.52 + s * 0.08 - 0.003).rotation.x = Math.PI / 2;
+  for (const s of [-1, 1]) box(g, 0.02, 0.22, 0.02, M.wood, 0.48 + s * 0.15, top + 0.04, z + 0.44);
+  lanternPair(g, -0.5, 0.5, top + 0.3, z + 0.48);
+  // 四角古树
+  for (const [x, zz] of [[-1.15, 1.05], [1.15, 1.05]]) {
+    cyl(g, 0.025, 0.035, 0.36, 12, M.wood, x, 0.03, zz);
+    for (let k = 0; k < 4; k++) g.add(foliageSprite(1, 0.24 - k * 0.04, x + (k % 2 ? 0.03 : -0.03), 0.26 + k * 0.1, zz, true));
+  }
+  spot(g, 0.48, 0.55, Math.PI, 'work'); spot(g, -0.6, 0.95, 0.3, 'serve');
+  return finish(g);
+}
+
+// 文庙：红墙围合，棂星门、泮池石桥、两庑、琉璃瓦的大成殿
+function makeWenmiao(stage) {
+  const g = new THREE.Group();
+  const S = 3.6, hw = 1.7;
+  box(g, S, 0.03, S, stage < 2 ? M.dirt : M.paving, 0, 0, 0);
+  // 院墙：前期只有墙基
+  const wallH = stage === 0 ? 0.08 : stage === 1 ? 0.2 : 0.32;
+  for (const [w, d, x, z] of [[S - 0.1, 0.08, 0, -hw], [0.08, S - 0.1, -hw, 0], [0.08, S - 0.1, hw, 0], [1.2, 0.08, -1.05, hw], [1.2, 0.08, 1.05, hw]]) {
+    box(g, w, wallH, d, stage === 0 ? M.plinth : M.timber, x, 0.03, z);
+    if (stage === 2) box(g, w + 0.06, 0.04, d + 0.06, M.tile, x, 0.03 + wallH, z);
+  }
+  // 大成殿台基
+  const tz = -0.75;
+  box(g, 1.9, stage === 0 ? 0.08 : 0.18, 1.2, M.stone, 0, 0.03, tz);
+  if (stage === 0) {
+    siteMaterials(g, -1.2, 0.9); siteMaterials(g, 0.4, 0.95);
+    scaffold(g, 2.0, 1.3, 0.45, 0, tz);
+    spot(g, -0.8, 0.5, Math.PI, 'carry'); spot(g, 0.3, 0.4, Math.PI, 'dig'); spot(g, 1.1, -0.2, -Math.PI / 2, 'work'); spot(g, -1.2, -0.3, Math.PI / 2, 'dig');
+    return finish(g);
+  }
+  const top = 0.21;
+  balustrade(g, 1.84, 1.14, top, 0, tz, 0.5);
+  box(g, 0.5, 0.06, 0.4, M.stone, 0, 0.03, tz + 0.75);
+  if (stage === 1) {
+    for (let k = 0; k <= 6; k++) for (const zz of [tz - 0.4, tz + 0.4]) cyl(g, 0.03, 0.036, 0.5, 10, M.wood, -0.75 + k * 0.25, top, zz);
+    box(g, 1.6, 0.045, 0.045, M.wood, 0, top + 0.5, tz - 0.4); box(g, 1.6, 0.045, 0.045, M.wood, 0, top + 0.5, tz + 0.4);
+    scaffold(g, 1.8, 1.0, 0.8, 0, tz);
+    for (const sx of [-1, 1]) { box(g, 0.4, 0.06, 1.0, M.stone, sx * 1.25, 0.03, 0.2); scaffold(g, 0.4, 1.0, 0.35, sx * 1.25, 0.2); }
+    siteMaterials(g, -0.6, 1.2);
+    spot(g, -0.5, 0.25, Math.PI, 'carry'); spot(g, 0.5, 0.3, Math.PI, 'work'); spot(g, 1.0, 1.1, Math.PI, 'dig');
+    return finish(g);
+  }
+  // 大成殿：重檐歇山、黄琉璃
+  box(g, 1.5, 0.46, 0.8, M.timber, 0, top, tz - 0.02);
+  for (let k = 0; k <= 7; k++) cyl(g, 0.03, 0.035, 0.46, 10, M.timber, -0.7 + k * 0.2, top, tz + 0.44);
+  for (let k = 0; k < 5; k++) box(g, 0.2, 0.34, 0.012, M.window, -0.5 + k * 0.25, top + 0.04, tz + 0.385);
+  brackets(g, 1.48, top + 0.52, tz + 0.44, 11);
+  roof(g, 1.66, 1.02, 0.42, M.glazeY, null, 0, top + 0.56, tz, { type: 'skirt', tMax: 0.55, over: 0.18, lift: 0.03, corner: 0.14, flare: 0.09, tipLen: 0.06, ridgeMat: M.ridgeGold, beasts: 2 });
+  box(g, 1.1, 0.2, 0.6, M.timber, 0, top + 0.64, tz - 0.02);
+  brackets(g, 1.08, top + 0.84, tz + 0.28, 9);
+  roof(g, 1.16, 0.7, 0.38, M.glazeY, null, 0, top + 0.88, tz - 0.02, { type: 'hip', over: 0.17, lift: 0.03, corner: 0.15, flare: 0.09, tipLen: 0.07, ridgeMat: M.ridgeGold, beasts: 3, ornScale: 1.4 });
+  box(g, 0.3, 0.12, 0.012, M.glazeG, 0, top + 0.66, tz + 0.29);
+  // 两庑
+  for (const sx of [-1, 1]) {
+    box(g, 0.42, 0.06, 1.0, M.plinth, sx * 1.25, 0.03, 0.2);
+    box(g, 0.32, 0.26, 0.9, M.plaster, sx * 1.27, 0.09, 0.2);
+    for (let k = 0; k <= 4; k++) cyl(g, 0.02, 0.024, 0.26, 8, M.timber, sx * 1.07, 0.09, -0.24 + k * 0.22);
+    roof(g, 0.9, 0.44, 0.18, M.tile, null, sx * 1.25, 0.35, 0.2, { over: 0.08, lift: 0.02, corner: 0.06, flare: 0.04, sheng: 0.02, ry: Math.PI / 2, ornScale: 0.7 });
+  }
+  // 泮池 + 石拱桥
+  const pond = add(g, cached('panchi', () => { const c = new THREE.CylinderGeometry(0.5, 0.5, 0.012, 32, 1, false, 0, Math.PI); c.translate(0, 0.006, 0); return c; }), M.pond, 0, 0.03, 0.75);
+  pond.rotation.y = Math.PI / 2;
+  const br = box(g, 0.24, 0.05, 0.6, M.stone, 0, 0.06, 0.95); br.scale.y = 1;
+  // 棂星门：六根石柱 + 横枋
+  for (const x of [-0.5, -0.3, -0.1, 0.1, 0.3, 0.5]) box(g, 0.06, 0.55, 0.06, M.stone, x, 0.03, hw);
+  for (const x of [-0.4, 0, 0.4]) { box(g, 0.24, 0.05, 0.05, M.stone, x, 0.45, hw); box(g, 0.18, 0.08, 0.02, M.clothRed, x, 0.35, hw + 0.03); }
+  // 古柏
+  for (const [x, zz] of [[-0.95, 0.9], [0.95, 0.9], [-1.3, -1.25], [1.3, -1.25]]) {
+    cyl(g, 0.025, 0.035, 0.4, 12, M.wood, x, 0.03, zz);
+    for (let k = 0; k < 4; k++) g.add(foliageSprite(1, 0.24 - k * 0.04, x + (k % 2 ? 0.03 : -0.03), 0.28 + k * 0.1, zz, true));
+  }
+  lanternPair(g, -0.35, 0.35, top + 0.35, tz + 0.5);
+  spot(g, 0.0, 0.25, Math.PI, 'bow'); spot(g, -0.4, 0.3, Math.PI, 'bow'); spot(g, 0.6, 1.3, Math.PI, 'serve');
+  return finish(g);
+}
+
+// ---------- 码头：石砌驳岸、伸向河面的栈桥、吊杆、货棚 ----------
+function makeDock() {
+  const g = new THREE.Group();
+  box(g, 1.8, 0.03, 1.8, M.paving, 0, 0, 0);
+  // 驳岸与栈桥（朝 +x 伸向河面，渲染时转向有水的一侧）
+  box(g, 0.2, 0.18, 1.8, M.stone, 0.8, -0.12, 0);
+  box(g, 0.8, 0.05, 0.5, M.wood, 1.2, 0.05, -0.3);
+  for (let k = 0; k < 8; k++) box(g, 0.09, 0.006, 0.5, M.wood, 0.85 + k * 0.1, 0.1, -0.3);
+  for (const [x, z] of [[0.9, -0.52], [1.55, -0.52], [0.9, -0.08], [1.55, -0.08]]) cyl(g, 0.025, 0.025, 0.4, 8, M.wood, x, -0.3, z);
+  for (const z of [-0.6, 0.3, 0.7]) cyl(g, 0.03, 0.035, 0.1, 10, M.stone, 0.75, 0.03, z);
+  // 吊杆
+  box(g, 0.04, 0.7, 0.04, M.wood, 0.55, 0.03, 0.35);
+  const arm = box(g, 0.6, 0.03, 0.03, M.wood, 0.75, 0.68, 0.35); arm.rotation.z = 0.25;
+  box(g, 0.006, 0.3, 0.006, M.straw, 1.02, 0.4, 0.35);
+  box(g, 0.12, 0.1, 0.1, M.wood, 1.02, 0.3, 0.35);
+  // 货棚
+  for (const [x, z] of [[-0.75, -0.75], [-0.05, -0.75], [-0.75, -0.1], [-0.05, -0.1]]) box(g, 0.03, 0.3, 0.03, M.wood, x, 0.03, z);
+  roof(g, 0.8, 0.75, 0.16, M.tile, null, -0.4, 0.33, -0.425, { over: 0.07, lift: 0.02, corner: 0.05, flare: 0.03, sheng: 0.015, ornScale: 0.5 });
+  for (let k = 0; k < 4; k++) { const c = box(g, 0.14, 0.12, 0.14, M.wood, -0.6 + (k % 2) * 0.2, 0.03 + Math.floor(k / 2) * 0.12, -0.5); c.rotation.y = k * 0.2; }
+  for (let k = 0; k < 3; k++) cyl(g, 0.06, 0.05, 0.14, 12, M.terracotta, -0.2 + k * 0.13, 0.03, -0.3);
+  // 码头上的货
+  lay(g, 'pottery', 'pottery', 4, -0.6, 0.03, 0.45, 4, 0.13, 0);
+  lay(g, 'silk', 'silk', 4, 0.0, 0.03, 0.5, 2, 0.15, 0.1, 2, 0.032);
+  spot(g, 0.95, 0.3, -Math.PI / 2, 'carry'); spot(g, 0.3, -0.3, -0.5, 'carry'); spot(g, -0.4, 0.2, 0.5, 'work');
+  return finish(g);
+}
+
+// ---------- 漕船：平底船身、船篷、桅杆与篾帆、船尾舵 ----------
+export function makeBoat() {
+  const g = new THREE.Group();
+  const hull = add(g, cached('boatHull', () => { const c = new THREE.SphereGeometry(0.3, 20, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2); return c; }), M.wood, 0, 0.12, 0);
+  hull.scale.set(0.6, 0.42, 2.4);
+  box(g, 0.32, 0.02, 1.2, M.wood, 0, 0.11, 0);
+  const awn = add(g, cached('boatAwn', () => new THREE.CylinderGeometry(0.15, 0.15, 0.46, 16, 1, true, 0, Math.PI)), M.thatch, 0, 0.12, -0.25);
+  awn.rotation.x = Math.PI / 2; awn.rotation.y = Math.PI / 2; awn.rotation.z = 0;
+  for (let k = 0; k < 3; k++) box(g, 0.12, 0.08, 0.1, M.wood, 0, 0.13, 0.15 + k * 0.12);
+  cyl(g, 0.012, 0.016, 0.9, 8, M.wood, 0, 0.11, 0.05);
+  const sail = box(g, 0.012, 0.5, 0.34, M.straw, 0.0, 0.42, 0.05);
+  for (let k = 0; k < 5; k++) box(g, 0.016, 0.008, 0.36, M.wood, 0, 0.45 + k * 0.1, 0.05);
+  void sail;
+  const rud = box(g, 0.02, 0.16, 0.12, M.wood, 0, 0.04, -0.72); rud.rotation.x = 0.3;
+  return finish(g);
+}
+
 // ---------- 装饰 ----------
 function makePond() {
   const g = new THREE.Group();
@@ -1647,6 +1833,9 @@ export function makeBuilding(type, level = 0, size = 1) {
     case 'textile': return makeTextile();
     case 'mine': return makeMine();
     case 'quarry': return makeQuarry();
+    case 'drumtower': return makeDrumTower(level);
+    case 'wenmiao': return makeWenmiao(level);
+    case 'dock': return makeDock();
     case 'smithy': return makeSmithy();
     case 'brewery': return makeBrewery();
     case 'herbs': return makeHerbs();

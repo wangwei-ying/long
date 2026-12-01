@@ -13,6 +13,7 @@ export const CHAINS = {
   iron: { name: '铁', color: 0x8a96a8, label: '矿石与铁器' },
   wine: { name: '酒', color: 0xd88a4a, label: '粮食与米酒' },
   herb: { name: '药', color: 0x6ac0a0, label: '草药' },
+  build: { name: '工', color: 0xd8b878, label: '大工程运料' },
   trade: { name: '商', color: 0x9a72e0, label: '商队' },
   service: { name: '巡', color: 0x5d9fdc, label: '集市到民居' },
 };
@@ -49,6 +50,11 @@ export function flowLinks(sim) {
     if (b.type === 'smithy') { link(b, nearest(b, warehouses), 'iron'); link(nearest(b, warehouses), b, 'iron'); }
     if (b.type === 'brewery') { link(nearest(b, granaries), b, 'wine'); link(b, nearest(b, warehouses), 'wine'); }
     if (b.type === 'herbs') link(b, nearest(b, of('apothecary')), 'herb');
+    if ((b.type === 'drumtower' || b.type === 'wenmiao') && b.stage < 3) link(nearest(b, warehouses), b, 'build');
+    if (b.type === 'dock') {
+      links.push({ from: { i: Math.round(W.riverCenter(W.N + 2)) - 1, j: W.N - 1, size: 1, virtual: true }, to: b, chain: 'trade', bad: BAD.has(b.icon) });
+      if (Object.values(b.out).some(v => v >= 1)) link(b, nearest(b, warehouses.length ? warehouses : granaries), 'trade');
+    }
     if (b.type === 'tradepost') {
       links.push({ from: { i: W.entry.i - 2, j: W.entry.j, size: 1, virtual: true }, to: b, chain: 'trade', bad: BAD.has(b.icon) });
       const pending = Object.values(b.out).some(v => v >= 1);

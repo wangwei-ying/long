@@ -17,6 +17,7 @@ def to_blender(x, y, z):  # three（Y 朝上）→ Blender（Z 朝上）；glTF 
 def res_for(name, cat, size):
     if cat == 'building':
         if name.startswith('house'): return 768 if int(name[5:]) >= 3 else 512
+        if name.startswith(('drumtower', 'wenmiao')): return 1024 if name.endswith('2') else 768   # 大工程：落成的模型细节多
         return {1: 512, 2: 768, 3: 512}.get(size, 512)
     return {'walker': 128, 'animal': 128, 'trunk': 128, 'prop': 64}.get(cat, 128)
 
