@@ -13,15 +13,13 @@ const TOOL_SVG = {
 const CATS = [
   { id: 'live', name: '居住', tools: ['house', 'manor', 'well'] },
   { id: 'food', name: '农商', tools: ['farm', 'paddy', 'wheatfield', 'granary', 'market', 'tradepost', 'dock'] },
-  { id: 'gov', name: '吏治', tools: ['taxoffice', 'police'] },
   { id: 'herd', name: '牧渔', tools: ['meadow', 'pasture', 'pigsty', 'coop', 'stable', 'fishery'] },
   { id: 'craft', name: '工坊', tools: ['mulberry', 'silk', 'kiln', 'warehouse', 'textile', 'teagarden', 'grove', 'lacquer'] },
   { id: 'forge', name: '采冶', tools: ['lumber', 'quarry', 'mine', 'smithy', 'toolsmith', 'brewery'] },
-  { id: 'way', name: '路政', tools: ['pave', 'roadblock'] },
   { id: 'rite', name: '礼乐', tools: ['temple', 'teahouse', 'academy', 'opera'] },
-  { id: 'grand', name: '工程', tools: ['drumtower', 'wenmiao'] },
+  { id: 'grand', name: '营建', tools: ['drumtower', 'wenmiao', 'pave', 'roadblock'] },
   { id: 'deco', name: '装饰', tools: ['garden', 'pond', 'bamboo', 'rockery', 'lions', 'archway', 'pagoda'] },
-  { id: 'guard', name: '医防', tools: ['herbs', 'apothecary', 'firehouse', 'repair', 'levee'] },
+  { id: 'guard', name: '民政', tools: ['taxoffice', 'police', 'herbs', 'apothecary', 'firehouse', 'repair', 'levee'] },
 ];
 const DIRECT = ['select', 'road', 'clear'];
 const PORTRAITS = [['house', 'house', 3], ['well', 'well', 0], ['garden', 'garden', 0], ['farm', 'farm', 0], ['granary', 'granary', 0], ['market', 'market', 0], ['tradepost', 'tradepost', 0],
@@ -145,8 +143,6 @@ export class UI {
 
   bindTool(b, id) {
     b.addEventListener('click', () => { this.game.setTool(id); this.openCat(null); });
-    b.addEventListener('mouseenter', () => this.showHint(id));
-    b.addEventListener('mouseleave', () => this.showHint(this.game.tool));
   }
 
   openCat(id) {
@@ -257,13 +253,8 @@ export class UI {
       const key = on ? id : c.tools[0], p = slot.querySelector('.catbtn .portrait');
       if (p.dataset.p !== key) { p.dataset.p = key; p.innerHTML = this.thumbs?.[key] ? `<img alt="" src="${this.thumbs[key]}">` : `<span class="glyph">${BUILDINGS[key].glyph}</span>`; }
     }
-    this.showHint(id);
   }
 
-  showHint(id) {
-    const d = BUILDINGS[id];
-    $('#hint').innerHTML = `<b>${d.name}</b>${d.cost ? `<span class="hcost">${d.cost} 文</span>` : ''}<span>${d.desc}</span>`;
-  }
 
   toast(text, kind = 'info') {
     const box = $('#toasts');

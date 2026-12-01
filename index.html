@@ -229,6 +229,9 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
   background: radial-gradient(60% 100% at 50% 100%, rgba(10, 14, 21, .72), rgba(10, 14, 21, .35) 55%, transparent 80%); }
 #bottom > * { pointer-events: auto; }
 #tools { position: relative; display: flex; align-items: flex-start; gap: 14px; padding: 12px 26px 0; }
+/* 宽屏：右下角给小地图留出位置，营造栏不压到它下面；窄一些就收紧间距 */
+@media (min-width: 1101px) { #bottom { padding-right: calc(max(30px, env(safe-area-inset-right, 0px)) + 186px); } }
+@media (min-width: 761px) and (max-width: 1500px) { #tools { gap: 8px; padding: 12px 14px 0; } }
 #tools::before { content: ""; position: absolute; left: -30px; right: -30px; top: 40px; height: 1px; z-index: -1;
   background: linear-gradient(90deg, transparent, var(--gold-line) 14%, var(--gold-line) 86%, transparent); }
 #tools::after { content: ""; position: absolute; left: -32px; right: -32px; top: 37.5px; height: 6px; z-index: -1; pointer-events: none;
@@ -278,11 +281,7 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
 .tool kbd { position: absolute; top: -3px; right: 2px; width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center; font: 10px/1 var(--font-body);
   color: var(--gold-hi); background: #151c28; box-shadow: 0 0 0 1px var(--gold-line); }
 .tool.direct kbd { top: -5px; right: -5px; }
-#hint { max-width: min(760px, 100%); padding: 4px 18px 5px; font-size: 13px; color: var(--ivory); text-align: center; background: rgba(16, 22, 32, .8);
   clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 10px 100%, 0 50%); }
-#hint:empty { display: none; }
-#hint b { color: var(--gold-hi); font: 15px/1.2 var(--font-plaque); letter-spacing: .1em; margin-right: 8px; }
-#hint .hcost { color: var(--gold); font-variant-numeric: tabular-nums; margin-right: 8px; }
 
 /* 小地图：圆形，金圈，朱砂北点；图层按钮沿左上一圈排开 */
 #mapdock { position: absolute; z-index: 2; right: max(30px, env(safe-area-inset-right, 0px)); bottom: calc(env(safe-area-inset-bottom, 0px) + 30px); width: 168px; height: 168px; }
@@ -400,8 +399,7 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
   #tut { left: max(20px, env(safe-area-inset-left, 0px)); right: max(20px, env(safe-area-inset-right, 0px)); width: auto; top: auto !important; bottom: calc(env(safe-area-inset-bottom, 0px) + 112px); }
   #wxlegend { top: auto; bottom: calc(env(safe-area-inset-bottom, 0px) + 112px); }
   #info, #ledger, .side { left: max(20px, env(safe-area-inset-left, 0px)); right: max(60px, env(safe-area-inset-right, 0px)); width: auto; top: auto; bottom: calc(env(safe-area-inset-bottom, 0px) + 116px); max-height: 46%; overflow-y: auto; }
-  #hint, .tlabel, .tool kbd { display: none; }
-  #tools { gap: 6px; padding: 8px 4px 4px; }
+    #tools { gap: 6px; padding: 8px 4px 4px; }
   #tools::before { top: 28px; } #tools::after { display: none; }
   .tool.direct { width: 34px; height: 34px; }
   .tool.direct svg.i { width: 18px; height: 18px; }
@@ -520,7 +518,6 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
 
   <div id="bottom">
     <nav id="tools" aria-label="营造工具"></nav>
-    <div id="hint"></div>
   </div>
 
   <div id="mapdock">
@@ -647,14 +644,14 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
         <div class="chain" style="margin-top:6px"><b>粮仓</b> 粮 → 运工 →<b>酒坊</b> 米酒 →<b>货栈</b>→<b>集市</b>→ 府邸以上（有酒赋税 +10%）</div>
         <div class="chain" style="margin-top:6px"><b>药圃</b> 草药 →<b>药铺</b> 郎中出诊（每趟 2 份草药）→ 民居：清疫病隐患、治病；大宅要有郎中照看</div>
         <div class="chain"><b>农田</b> 粟米 ·<b>稻田</b>（河边两格内，汛期不怕淹）稻米 ·<b>麦田</b> 麦子 →<b>粮仓</b>→<b>集市</b>→<b>民居</b>：大宅要两种主食、世家要三种，主食每多一种赋税 +5%</div>
-        <p><b>税吏</b>：「吏治」里的税课司派税吏沿街登门收税。半年内税吏登过门的人家足额交税，没登门的只交四成；账簿里「漏收的税」就是这部分。城大了要多建几处。</p>
+        <p><b>税吏</b>：「民政」里的税课司派税吏沿街登门收税。半年内税吏登过门的人家足额交税，没登门的只交四成；账簿里「漏收的税」就是这部分。城大了要多建几处。</p>
         <p><b>治安</b>：第二年起，瓦舍以上的人家积累盗贼隐患，越富涨得越快，正在衰败的人家更快。满了贼就得手：偷走国库的铜钱和这户一半的丝绸漆器茶叶等细软。巡检司的巡捕日夜巡街，路过的人家隐患清零。</p>
         <p><b>仓库存放</b>：点开粮仓或货栈，「存放设置」里每样货可选「收」「不收」「调入」，还能设上限。「不收」：推车不再往这里送；「调入」：派运工去别的同类仓库把这样货拉过来（离集市近的仓库调入，挑夫跑得近）；上限：这样货最多存多少。</p>
         <p><b>作息</b>：卯时开工、酉时收工。夜里田地作坊歇工，祭司货郎说书人回家，只有更夫和郎中照常上街；白天干得快些，一天下来产出不变。要赶工的作坊在详情里改成「昼夜两班」：产出 +35%，工钱 +60%，火险 +30%。</p>
-        <p><b>道路</b>：「路政」里的「石板路」沿已有的土路拖动铺设（每格 6 文 + 石料 1），走得快三成半，不扣风水。「路障」放在路口，巡游的祭司、货郎、说书人、塾师、戏班走到这里掉头，送货、救火、移民照常通过，用来把巡游的人留在该去的街区。</p>
+        <p><b>道路</b>：「营建」里的「石板路」沿已有的土路拖动铺设（每格 6 文 + 石料 1），走得快三成半，不扣风水。「路障」放在路口，巡游的祭司、货郎、说书人、塾师、戏班走到这里掉头，送货、救火、移民照常通过，用来把巡游的人留在该去的街区。</p>
         <div class="chain" style="margin-top:6px"><b>冶铁坊</b> 铁器 + <b>伐木场</b> 木料 →<b>铁匠铺</b> 工具 →<b>货栈</b>：工具够用，农田作坊矿场产出 +20%，每月按做工人数磨损</div>
         <div class="chain" style="margin-top:6px"><b>草场</b> 草料 →<b>马场</b>：全城够 6 匹马，推车运工换成马车，快四成；马养满了卖给官府</div>
-        <p><b>大工程</b>：鼓楼（3×3）、文庙（4×4），全城各一座，在「工程」分类里。分三期营造，每期要的石料、木料、铁器（文庙最后一期还要漆器）由运工从货栈运来，三路同时跑；料齐了工匠才动工，工匠越多越快。在建期间货栈先替它留着料，集市挑夫只拿多出来的；缺哪种料，出这种料的作坊优先分到工人。鼓楼落成：周边风水大增，十格内火险涨得慢一半；文庙落成：周边风水大增，十格内的人家不用塾师上门也有教化。第五阶段「千秋之志」要建成其中一座。</p>
+        <p><b>大工程</b>：鼓楼（3×3）、文庙（4×4），全城各一座，在「营建」分类里。分三期营造，每期要的石料、木料、铁器（文庙最后一期还要漆器）由运工从货栈运来，三路同时跑；料齐了工匠才动工，工匠越多越快。在建期间货栈先替它留着料，集市挑夫只拿多出来的；缺哪种料，出这种料的作坊优先分到工人。鼓楼落成：周边风水大增，十格内火险涨得慢一半；文庙落成：周边风水大增，十格内的人家不用塾师上门也有教化。第五阶段「千秋之志」要建成其中一座。</p>
         <p><b>码头与漕船</b>：河边建码头，漕船每四个月从南边顺河而上，按「商队」面板的设定买卖。一船每种货能装商队的 1.5 倍，出口价高一成。</p>
         <p><b>伐木</b>：伐木场每收一批木料，就砍掉附近三格内最近的两棵树，十个月左右长回来。附近的树砍光了就停工，林子大的地方伐木才长久。</p>
         <p><b>大地图</b>：地图 64 × 64，老城在河西。拖着道路过河就架起石桥（每格 30 文 + 石料 4），河东和南边有大片空地、树林和铁矿脉。</p>
