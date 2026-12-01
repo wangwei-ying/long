@@ -192,15 +192,15 @@ const findSpot = (w, kind, pred = () => true) => {
   const cost = s.upgradeCost(g);
   const noWood = s.upgrade(g);
   check(!!noWood && /木料/.test(noWood) && g.lvl === 1, `没有木料时不能升级（${noWood}）`);
-  wh.goods.wood = 100;
+  wh.goods.wood = 100; wh.goods.stone = 100;
   const m0 = s.money;
   const why = s.upgrade(g);
   check(!why && g.lvl === 2 && s.maxWorkers(g) > max0 && s.capacity(g) > cap0, `粮仓升到 2 级：工人上限 ${max0} → ${s.maxWorkers(g)}，容量 ${cap0} → ${s.capacity(g)}`);
-  check(m0 - s.money === cost.money && wh.goods.wood === 100 - cost.wood, `升级花了 ${cost.money} 文和木料 ${cost.wood}`);
+  check(m0 - s.money === cost.money && wh.goods.wood === 100 - cost.wood && wh.goods.stone === 100 - cost.stone, `升级花了 ${cost.money} 文、木料 ${cost.wood}、石料 ${cost.stone}`);
   // 农田：升级多招人，长得更快
   const farm = B(w, 'farm')[0];
   farm.growth = 0; staffUp(); run(s, 0.3); const slow = farm.growth;
-  wh.goods.wood = 100; s.upgrade(farm);
+  wh.goods.wood = 100; wh.goods.stone = 100; s.upgrade(farm);
   const noIron = s.upgrade(farm);
   check(!!noIron && /铁器/.test(noIron) && farm.lvl === 2, `升 3 级缺铁器时不能升（${noIron}）`);
   wh.goods.iron = 20; s.upgrade(farm);
@@ -295,14 +295,14 @@ const findSpot = (w, kind, pred = () => true) => {
   const staffUp = () => { for (const h of B(w, 'house')) { h.level = Math.max(h.level, 2); h.pop = 12; h.food = 50; } };
   const near = (k) => findSpot(w, k, (i, j) => w.roadsNear({ i, j, size: BUILDINGS[k].size }).some(q => w.reach[q]));
   const r = w.canPlace('mine', 20, 30);
-  check(!r.ok && /山脚/.test(r.reason), `远离山的地方不能开矿（${r.reason}）`);
+  check(!r.ok && /矿脉/.test(r.reason), `不在矿脉上不能开矿（${r.reason}）`);
   let mp = near('mine');
   if (!mp) {
     // 起步村在河谷，山在北边：修一条路上山
-    const road = []; for (let j = 8; j <= 20; j++) road.push([14, j]); for (let i = 15; i <= 32; i++) road.push([i, 8]);
+    const road = []; for (let j = 10; j <= 20; j++) road.push([14, j]); for (let i = 15; i <= 32; i++) road.push([i, 10]);
     s.apply('road', road); mp = near('mine');
   }
-  check(!!mp, '山脚下能找到开矿的地方');
+  check(!!mp, '北山脚的矿脉上能开矿');
   s.apply('mine', [mp]);
   s.apply('smithy', [near('smithy')]);
   s.apply('warehouse', [near('warehouse')]);
@@ -318,8 +318,8 @@ const findSpot = (w, kind, pred = () => true) => {
   let iron = false;
   for (let k = 0; k < 80 && !iron; k++) { staffUp(); run(s, 0.1); iron = s.stockOf('iron') > 0 || s.history.some(x => x.prod.iron > 0); }
   check(iron && sm.wood + s.history.reduce((a, x) => a + x.cons.wood, 0) + s.cur.cons.wood > 0, `运工取来木料，打出了铁器（全城 ${s.stockOf('iron')}）`);
-  s.setWorkers(mi, 0); mi.growth = 0; sm.ore = 0; sm.wood = 30;
-  for (let k = 0; k < 5; k++) { staffUp(); run(s, 0.1); }
+  s.setWorkers(mi, 0); mi.growth = 0; sm.wood = 30;
+  for (let k = 0; k < 8; k++) { staffUp(); sm.ore = 0; sm.prog = 0; run(s, 0.1); }
   check(sm.icon === '断料' && /矿石/.test(sm.status), `没矿石就断料：${sm.status}`);
   const h = B(w, 'house').find(x => x.level >= 1);
   for (const o of B(w, 'house')) if (o !== h) { o.pop = 0; o.level = 1; }
@@ -393,6 +393,77 @@ const findSpot = (w, kind, pred = () => true) => {
   check(s.houseEval(c)[0] === 4 && s.houseEval(c)[1].some(t => /郎中/.test(t)), '府邸没有郎中照看升不了大宅');
   c.health = true;
   check(s.houseEval(c)[0] >= 5, '有郎中照看可升大宅');
+}
+
+// 16. 大地图、石桥、采石场、石料、伐木与树木再生、旧存档换算
+{
+  const { w, s } = fresh();
+  run(s, 1);
+  check(w.N === 64 && w.entry.j === 24, `地图 ${w.N}×${w.N}，官道仍在第 24 行`);
+  check(w.ore.some(v => v) && [...w.ore].filter(v => v).length > 40, `地图上有铁矿脉（${[...w.ore].filter(v => v).length} 格）`);
+  const eastLand = (() => { let n = 0; for (let j = 0; j < w.N; j++) for (let i = 40; i < w.N; i++) if (w.type[w.idx(i, j)] === 0) n++; return n; })();
+  check(eastLand > 600, `河东有大片新地（${eastLand} 格）`);
+  const staffUp = () => { for (const h of B(w, 'house')) { h.level = Math.max(h.level, 2); h.pop = 12; h.food = 50; } };
+  const near = (k) => findSpot(w, k, (i, j) => w.roadsNear({ i, j, size: BUILDINGS[k].size }).some(q => w.reach[q]));
+  const road2 = []; for (let j = 10; j <= 20; j++) road2.push([14, j]); for (let i = 15; i <= 32; i++) road2.push([i, 10]);
+  s.apply('road', road2);   // 先修上山的路，免得被后面的货栈挡住
+  // 架桥：东大街往东过河
+  const bridge = []; for (let i = 27; i <= 46; i++) bridge.push([i, 24]);
+  const c0 = s.costOf('road', bridge);
+  check(c0.ok === 0 && /石料/.test(c0.reason), `没有石料不能架桥（${c0.reason}）`);
+  s.apply('warehouse', [near('warehouse')]);
+  const wh = B(w, 'warehouse')[0];
+  wh.goods.stone = 100;
+  const water = bridge.filter(([i, j]) => w.type[w.idx(i, j)] === 1).length;
+  const st0 = s.storageStock('stone'), m0 = s.money;
+  s.apply('road', bridge);
+  check(water > 0 && bridge.every(([i, j]) => w.road[w.idx(i, j)]) && st0 - s.storageStock('stone') === water * 4, `架起 ${water} 格石桥，用石料 ${st0 - s.storageStock('stone')}，花 ${m0 - s.money} 文`);
+  w.recomputeAll();
+  check(w.reach[w.idx(46, 24)] === 1, '过了桥的路与官道连通');
+  // 采石场：要挨着山崖
+  check(!w.canPlace('quarry', 20, 30).ok, `平地上不能采石（${w.canPlace('quarry', 20, 30).reason}）`);
+  const qp = near('quarry');
+  check(!!qp, '山崖下能找到采石的地方');
+  s.apply('quarry', [qp]);
+  const q = B(w, 'quarry')[0];
+  wh.goods.stone = 0;
+  q.growth = 1;
+  let got = false;
+  for (let k = 0; k < 80 && !got; k++) { staffUp(); run(s, 0.1); got = wh.goods.stone > 0 || B(w, 'warehouse').some(x => x.goods.stone > 0); }
+  check(got, `采石场的石料送进了货栈（${Math.floor(s.storageStock('stone'))}）`);
+  // 牌坊要石料
+  for (const x of B(w, 'warehouse')) x.goods.stone = 0;
+  const ap = findSpot(w, 'archway');
+  const ca = s.costOf('archway', [ap]);
+  check(ca.ok === 0 && /石料/.test(ca.reason), `没石料修不了牌坊（${ca.reason}）`);
+  wh.goods.stone = 60;
+  s.apply('archway', [ap]);
+  check(B(w, 'archway').length === 1 && Math.round(s.storageStock('stone')) === 20, `有石料就能修，用掉 40（剩 ${Math.round(s.storageStock('stone'))}）`);
+  // 伐木：砍树、长回来
+  const lp = findSpot(w, 'lumber', (i, j) => w.roadsNear({ i, j, size: 2 }).some(k => w.reach[k]));
+  if (lp) {
+    s.apply('lumber', [lp]);
+    const lb = B(w, 'lumber')[0];
+    const t0 = w.treesAround(lb.i, lb.j, 2, 3);
+    lb.growth = 1; staffUp(); run(s, 0.1);
+    const t1 = w.treesAround(lb.i, lb.j, 2, 3);
+    check(t1 === t0 - 2 && s.regrow.length >= 2, `伐木场收一批砍掉两棵树（${t0} → ${t1}）`);
+    const back = s.regrow.slice(-2).map(r => r[0]);
+    s.t = Math.max(...s.regrow.map(r => r[1])) + 0.01; s.regrowTrees();
+    check(back.every(k => w.tree[k]), '十个月左右树又长回来');
+    for (let y = lb.j - 3; y < lb.j + 5; y++) for (let x = lb.i - 3; x < lb.i + 5; x++) if (w.inside(x, y)) w.tree[w.idx(x, y)] = 0;
+    lb.growth = 0; staffUp(); run(s, 0.1);
+    check(lb.icon === '断料' && /砍光/.test(lb.status), `附近没树了就停工：${lb.status}`);
+  } else check(false, '找到建伐木场的林边');
+  // 旧存档（48 格地图）换算到大地图
+  const old = s.serialize();
+  const N0 = 48, rd = [], tr = [];
+  for (const k of old.roads) { const i = k % 64, j = (k / 64) | 0; if (i < N0 && j < N0) rd.push(j * N0 + i); }
+  for (let j = 0; j < N0; j++) for (let i = 0; i < N0; i++) tr.push(old.trees[j * 64 + i]);
+  const legacy = { ...old, v: 3, N: undefined, regrow: undefined, roads: rd, trees: tr.join(''), buildings: old.buildings.filter(b => b.i + b.size <= N0 && b.j + b.size <= N0) };
+  const w2 = new World(), s2 = new Sim(w2);
+  s2.restore(JSON.parse(JSON.stringify(legacy)));
+  check(w2.road[w2.idx(14, 20)] && w2.road[w2.idx(20, 24)] && B(w2, 'granary').length === 1 && w2.isConnected(B(w2, 'granary')[0]), '旧存档的路和建筑换算到大地图后位置不变、仍通官道');
 }
 
 console.log(`\n${pass} 项通过，${fail} 项未通过`);

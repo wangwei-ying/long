@@ -191,10 +191,10 @@ def bake_asset(name):
             m = bpy.data.materials.new(mk); m.use_nodes = True; nodes_for(m, part); mats[mk] = m
         ob.data.materials.append(mats[mk])
     # 小件先减面（球体分段太细）
-    if cat in ('walker', 'animal'):
+    if cat in ('walker', 'animal', 'trunk'):
         for role, objs in roles.items():
             for o in objs:
-                if len(o.data.polygons) > 120: decimate(o, 0.45)
+                if len(o.data.polygons) > 120: decimate(o, 0.45 if cat != 'trunk' else 0.5)   # 树干大半被叶团遮住，地图大了树多，减一半面
     bake = [o for r, objs in roles.items() if not (r.startswith('glow__') or r == 'geom') for o in objs]
     final_mat = None
     if bake:

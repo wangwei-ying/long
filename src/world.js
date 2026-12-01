@@ -1,5 +1,5 @@
 // 世界：地形生成、格子数据、建筑占位、道路寻路、风水与水源计算
-import { N, BUILDINGS, FENGSHUI, T_GRASS, T_WATER, T_MOUNTAIN, WX_OF, WX_SHENG, WX_KE, FACING_WX, WX_EFFECT } from './config.js';
+import { N, CORE, BUILDINGS, FENGSHUI, T_GRASS, T_WATER, T_MOUNTAIN, WX_OF, WX_SHENG, WX_KE, FACING_WX, WX_EFFECT } from './config.js';
 import { makeNoise, smoothstep } from './noise.js';
 
 const EXT = 7; // 风水计算时向地图外延伸的格数（让边缘外的山也算数）
@@ -16,6 +16,7 @@ export class World {
     this.road = new Uint8Array(S);
     this.occ = new Int32Array(S).fill(-1);
     this.tree = new Uint8Array(S);      // 0 无 1 松 2 阔叶
+    this.ore = new Uint8Array(S);       // 1 铁矿脉（铁矿要建在矿脉上）
     this.fengshui = new Float32Array(S);
     this.water = new Uint8Array(S);     // 0 无 1 河 2 井
     this.reach = new Uint8Array(S);     // 与官道连通的道路
@@ -23,7 +24,7 @@ export class World {
     this.buildings = new Map();
     this.nextId = 1;
     this.listeners = {};
-    this.entry = { i: 0, j: N / 2 };
+    this.entry = { i: 0, j: CORE / 2 };
     this.generate();
   }
 
@@ -34,7 +35,7 @@ export class World {
   inside(i, j) { return i >= 0 && j >= 0 && i < N && j < N; }
 
   // ---------- 连续地形函数（u, v 为格坐标，可超出地图） ----------
-  riverCenter(v) { return N * 0.72 + Math.sin(v * 0.11) * 4 + Math.sin(v * 0.043 + 1.3) * 3; }
+  riverCenter(v) { return CORE * 0.72 + Math.sin(v * 0.11) * 4 + Math.sin(v * 0.043 + 1.3) * 3; }
   riverHalf(v) { return 1.45 + 0.5 * Math.sin(v * 0.07 + 0.5); }
   mountainAt(u, v) {
     const n = this.fbm(u * 0.07, v * 0.07, 5);
@@ -75,20 +76,41 @@ export class World {
       this.road[k] = 1;
       this.protectedRoad[k] = 1;
     }
-    // 树林
+    // 铁矿脉：北山脚一小片，河东、南山各一大片（地图扩大后要过河、往南去开矿）
+    for (const [cu, cv, r] of [[29, 8, 1.7], [52, 17, 2.6], [47, 40, 2.2], [12, 56, 2.4]]) {
+      for (let j = Math.floor(cv - r - 1); j <= cv + r + 1; j++) for (let i = Math.floor(cu - r - 1); i <= cu + r + 1; i++) {
+        if (!this.inside(i, j)) continue;
+        const k = this.idx(i, j), d = Math.hypot(i - cu, j - cv) + (this.hash(i, j, 7) - 0.5) * 1.4;
+        if (d < r && this.type[k] === T_GRASS && !this.road[k]) this.ore[k] = 1;
+      }
+    }
+    // 树林（按格子取随机数：地图大小不影响老城区的树）
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
       const k = this.idx(i, j);
-      if (this.type[k] !== T_GRASS || this.road[k]) continue;
+      if (this.type[k] !== T_GRASS || this.road[k] || this.ore[k]) continue;
       const forest = this.fbm(i * 0.11 + 50, j * 0.11 + 80, 4);
       const nearStart = i > 8 && i < 30 && Math.abs(j - ej) < 7;
-      const r = this.rand();
+      const r = this.hash(i, j, 1);
       let t = false;
       if (nearStart) t = r < 0.012;
       else t = (forest > 0.58 && r < 0.8) || r < 0.03;
-      if (t) this.tree[k] = this.rand() < 0.55 ? 1 : 2;
+      if (t) this.tree[k] = this.hash(i, j, 2) < 0.55 ? 1 : 2;
     }
     this.recomputeAll();
   }
+
+  hash(i, j, s) {
+    let h = Math.imul(i * 374761393 + j * 668265263 + s * 2147483647 + this.seed, 1274126177);
+    h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16;
+    return (h >>> 0) / 4294967296;
+  }
+  // footprint 周围 R 格内的矿脉格数
+  oreAround(i, j, size, R = 1) {
+    let n = 0;
+    for (let y = j - R; y < j + size + R; y++) for (let x = i - R; x < i + size + R; x++) if (this.inside(x, y) && this.ore[this.idx(x, y)]) n++;
+    return n;
+  }
+  isBridge(k) { return this.road[k] && this.type[k] === T_WATER; }
 
   // ---------- 放置与拆除 ----------
   footprint(i, j, size) {
@@ -103,7 +125,7 @@ export class World {
     for (const [x, y] of this.footprint(i, j, def.size)) {
       if (!this.inside(x, y)) return { ok: false, reason: '超出地图' };
       const k = this.idx(x, y);
-      if (this.type[k] === T_WATER) return { ok: false, reason: '不能建在水上' };
+      if (this.type[k] === T_WATER && kind !== 'road') return { ok: false, reason: '不能建在水上' };
       if (this.type[k] === T_MOUNTAIN) return { ok: false, reason: '山地无法建造' };
       if (this.road[k]) return { ok: false, reason: kind === 'road' ? '已有道路' : '此处有道路' };
       if (this.occ[k] >= 0) return { ok: false, reason: '已被占用' };
@@ -118,6 +140,7 @@ export class World {
       if (!near) return { ok: false, reason: `须建在河边 ${R} 格内` };
     }
     if (def.nearMountain && !this.nearType(i, j, def.size, def.nearMountain, T_MOUNTAIN)) return { ok: false, reason: `须建在山脚 ${def.nearMountain} 格内` };
+    if (def.onOre && this.oreAround(i, j, def.size, 1) < 1) return { ok: false, reason: '须建在铁矿脉上（地上发红、散着矿石的地方）' };
     if (def.nearForest && this.treesAround(i, j, def.size, 3) < def.nearForest) return { ok: false, reason: `须建在树林旁（周围三格内至少 ${def.nearForest} 棵树）` };
     return { ok: true, trees };
   }

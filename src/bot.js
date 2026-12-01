@@ -268,6 +268,8 @@ export class Bot {
     if (!this.street('北山路') || !this.street('山前街')) return;
     if (!this.pace('ironwine', 1.5)) return;
     const n = t => this.B(t).length, ok = k => this.affordJobs(k);
+    // 石料：牌坊、宝塔、假山、石狮都要
+    if (n('quarry') < 1 + (s.storageStock('stone') < 30 && s.money > 4000 ? 1 : 0) && n('quarry') < 2 && ok('quarry') && this.build('quarry', 21, 9, 12, '修牌坊宝塔要石料')) return;
     const ironT = this.pops(2) * 0.012 * 1.3 + 4, wineT = this.pops(4) * 0.03 * 1.3 + 4;
     if (n('mine') < Math.max(1, n('smithy')) && n('mine') < 2 && ok('mine') && this.build('mine', 30, 8, 14, '冶铁坊要矿石')) return;
     if (n('smithy') < Math.min(2, Math.ceil(ironT / 8)) && n('mine') && ok('smithy') && this.build('smithy', 34, 12, 10, `铁器目标 ${Math.round(ironT)}/月`)) return;
@@ -403,8 +405,31 @@ export class Bot {
     const noOp = hs.filter(h => (this.operaless.get(h.id) || 0) >= 6);
     if ((l6.length || (l5.length >= 6 && !op.length)) && (!op.length || (noOp.length >= 3 && op.length < 3 && staffed(op)))) {
       const [ci, cj] = this.centroid(op.length ? noOp : (l6.length ? l6 : l5));
-      if (this.build('opera', ci, cj, 10, op.length ? `${noOp.length} 户想看戏` : '园第要看戏') || this.build('opera', ci, cj, 20, '园第要看戏（附近没空地，往外找）')) noOp.forEach(h => this.operaless.set(h.id, 0));
+      // 戏班只走三十几步：戏楼要建在园第附近，太远了演不到
+      const close = (i, j) => Math.hypot(i - ci, j - cj) <= 13;
+      if (this.build('opera', ci, cj, 10, op.length ? `${noOp.length} 户想看戏` : '园第要看戏') || this.build('opera', ci, cj, 14, '园第要看戏（附近没空地，往外找）', close)) noOp.forEach(h => this.operaless.set(h.id, 0));
+      else if (this.can(BUILDINGS.opera.cost + 200, 600)) this.makeRoom('opera', ci, cj);
     }
+  }
+
+  // 附近没空地：拆掉一两件装饰或一块空宅地腾出 2×2 的地方（玩家也会这么做）
+  makeRoom(kind, ci, cj) {
+    const W = this.w, size = BUILDINGS[kind].size;
+    // 可以拆的：装饰、园林、府邸以下的民居；按损失（民居等级之和）挑最便宜的地方
+    const loss = b => BUILDINGS[b.type].deco || b.type === 'garden' ? 0.5 : b.type === 'house' && b.level <= 4 ? 1 + b.level : 99;
+    let best = null;
+    for (let j = cj - 7; j <= cj + 7; j++) for (let i = ci - 7; i <= ci + 7; i++) {
+      const tiles = W.footprint(i, j, size);
+      if (!tiles.every(([x, y]) => W.inside(x, y) && !W.road[W.idx(x, y)] && W.type[W.idx(x, y)] === 0)) continue;
+      if (!this.roadOK(kind, i, j)) continue;
+      const blockers = [...new Set(tiles.map(([x, y]) => W.buildingAt(x, y)).filter(Boolean))];
+      if (!blockers.length || blockers.some(b => b.size > 1)) continue;
+      const cost = blockers.reduce((a, b) => a + loss(b), 0) + Math.hypot(i - ci, j - cj) * 0.2;
+      if (cost < 20 && (!best || cost < best.cost)) best = { i, j, blockers, cost };
+    }
+    if (!best) return false;
+    for (const b of best.blockers) this.s.apply('clear', W.footprint(b.i, b.j, b.size));
+    return this.place(kind, best.i, best.j, `拆了 ${best.blockers.map(b => this.s.nameOf(b)).join('、')} 腾地方`);
   }
 
   // 装饰：对风水还差一点的大宅、园第，试几种装饰和附近的空地，按「有用的风水增益 ÷ 造价」挑最划算的
@@ -418,7 +443,7 @@ export class Bot {
     const tried = new Set();
     for (const h of targets.slice(0, 4)) {
       for (const kind of this.B('pagoda').length < 3 ? [...DECOS, 'pagoda'] : DECOS) {
-        if (!this.can(BUILDINGS[kind].cost, 500)) continue;
+        if (!this.can(BUILDINGS[kind].cost, 500) || s.storageStock('stone') < (BUILDINGS[kind].stone || 0)) continue;
         const R = kind === 'pagoda' ? 5 : 3;
         for (let y = h.j - R; y <= h.j + R; y++) for (let x = h.i - R; x <= h.i + R; x++) {
           const key = `${kind}${x},${y}`;

@@ -14,8 +14,8 @@ const CATS = [
   { id: 'live', name: '居住', tools: ['house', 'well'] },
   { id: 'food', name: '农商', tools: ['farm', 'granary', 'market', 'tradepost'] },
   { id: 'herd', name: '牧渔', tools: ['meadow', 'pasture', 'pigsty', 'coop', 'fishery'] },
-  { id: 'craft', name: '工坊', tools: ['mulberry', 'silk', 'kiln', 'warehouse', 'textile', 'lumber', 'teagarden', 'grove', 'lacquer'] },
-  { id: 'forge', name: '冶酿', tools: ['mine', 'smithy', 'brewery'] },
+  { id: 'craft', name: '工坊', tools: ['mulberry', 'silk', 'kiln', 'warehouse', 'textile', 'teagarden', 'grove', 'lacquer'] },
+  { id: 'forge', name: '采冶', tools: ['lumber', 'quarry', 'mine', 'smithy', 'brewery'] },
   { id: 'rite', name: '礼乐', tools: ['temple', 'teahouse', 'academy', 'opera'] },
   { id: 'deco', name: '装饰', tools: ['garden', 'pond', 'bamboo', 'rockery', 'lions', 'archway', 'pagoda'] },
   { id: 'guard', name: '医防', tools: ['herbs', 'apothecary', 'firehouse', 'repair', 'levee'] },
@@ -24,7 +24,7 @@ const DIRECT = ['select', 'road', 'clear'];
 const PORTRAITS = [['house', 'house', 3], ['well', 'well', 0], ['garden', 'garden', 0], ['farm', 'farm', 0], ['granary', 'granary', 0], ['market', 'market', 0], ['tradepost', 'tradepost', 0],
   ['mulberry', 'mulberry', 0], ['silk', 'silk', 0], ['kiln', 'kiln', 0], ['warehouse', 'warehouse', 0], ['temple', 'temple', 0], ['teahouse', 'teahouse', 0],
   ['firehouse', 'firehouse', 0], ['repair', 'repair', 0], ['levee', 'levee', 0],
-  ...['textile', 'meadow', 'pigsty', 'coop', 'lumber', 'fishery', 'pasture', 'teagarden', 'grove', 'lacquer', 'mine', 'smithy', 'brewery', 'herbs', 'apothecary', 'academy', 'opera', 'pond', 'bamboo', 'rockery', 'lions', 'archway', 'pagoda'].map(t => [t, t, 0])];
+  ...['textile', 'meadow', 'pigsty', 'coop', 'lumber', 'fishery', 'pasture', 'teagarden', 'grove', 'lacquer', 'quarry', 'mine', 'smithy', 'brewery', 'herbs', 'apothecary', 'academy', 'opera', 'pond', 'bamboo', 'rockery', 'lions', 'archway', 'pagoda'].map(t => [t, t, 0])];
 const QUALITY = { auto: ['自', '自动'], high: ['高', '高'], mid: ['中', '中'], low: ['低', '低'] };
 const PAINT = { oil: ['油', '油画'], ink: ['墨', '国画'], plain: ['实', '写实'] };
 
@@ -388,7 +388,7 @@ export class UI {
     }).join('');
     // 劳力按行业
     const cats = [['粮食', ['farm', 'granary']], ['集市', ['market']], ['祠庙', ['temple']], ['手工', ['mulberry', 'silk', 'kiln', 'warehouse', 'lumber', 'textile']], ['茶楼', ['teahouse']],
-      ['牧渔', ['fishery', 'meadow', 'pasture', 'pigsty', 'coop']], ['茶漆', ['teagarden', 'grove', 'lacquer']], ['冶酿', ['mine', 'smithy', 'brewery']], ['医药', ['herbs', 'apothecary']], ['书院戏楼', ['academy', 'opera']], ['防灾', ['firehouse', 'repair']]];
+      ['牧渔', ['fishery', 'meadow', 'pasture', 'pigsty', 'coop']], ['茶漆', ['teagarden', 'grove', 'lacquer']], ['采冶', ['quarry', 'mine', 'smithy', 'brewery']], ['医药', ['herbs', 'apothecary']], ['书院戏楼', ['academy', 'opera']], ['防灾', ['firehouse', 'repair']]];
     const lab = cats.map(([name, types]) => {
       let have = 0, need = 0;
       for (const b of this.world.buildings.values()) if (types.includes(b.type)) { have += b.staff || 0; need += b.need || 0; }
@@ -504,8 +504,8 @@ export class UI {
         ctl.push(`<div class="ctl"><span>工人</span><button class="mini" data-act="w-" aria-label="少招一人"${want <= 0 ? ' disabled' : ''}>−</button><b class="${(b.staff || 0) < (b.need || 0) ? 'bad' : ''}">${b.staff || 0} / ${want}</b><button class="mini" data-act="w+" aria-label="多招一人"${want >= max ? ' disabled' : ''}>＋</button><small>上限 ${max}${want === 0 ? ' · 已停工' : ''}</small></div>`);
         const c = s.upgradeCost(b);
         const nextMax = c ? Math.round(d.workers * LV_MULT[c.level]) : max;
-        ctl.push(`<div class="ctl"><span>等级</span><b>${lv} / ${BLD_MAX_LEVEL}</b>${c ? `<button class="mini up" data-act="up"${s.money < c.money || s.storageStock('wood') < c.wood || s.storageStock('iron') < c.iron ? ' disabled' : ''}>升级 · ${c.money} 文 + 木料 ${c.wood}${c.iron ? ` + 铁器 ${c.iron}` : ''}</button>` : '<small>已是最高等级</small>'}</div>`);
-        if (c) ctl.push(`<p class="ctl-note">升到 ${c.level} 级：工人上限 ${max} → ${nextMax}${d.capacity ? `，容量 ${s.capacity(b)} → ${Math.round(d.capacity * LV_MULT[c.level])}` : ''}。在岗越多产出越快，工钱也越多。货栈现有木料 ${Math.floor(s.storageStock('wood'))}${c.iron ? `、铁器 ${Math.floor(s.storageStock('iron'))}` : ''}。</p>`);
+        ctl.push(`<div class="ctl"><span>等级</span><b>${lv} / ${BLD_MAX_LEVEL}</b>${c ? `<button class="mini up" data-act="up"${s.money < c.money || s.storageStock('wood') < c.wood || s.storageStock('stone') < c.stone || s.storageStock('iron') < c.iron ? ' disabled' : ''}>升级 · ${c.money} 文 + 木料 ${c.wood}${c.stone ? ` + 石料 ${c.stone}` : ''}${c.iron ? ` + 铁器 ${c.iron}` : ''}</button>` : '<small>已是最高等级</small>'}</div>`);
+        if (c) ctl.push(`<p class="ctl-note">升到 ${c.level} 级：工人上限 ${max} → ${nextMax}${d.capacity ? `，容量 ${s.capacity(b)} → ${Math.round(d.capacity * LV_MULT[c.level])}` : ''}。在岗越多产出越快，工钱也越多。货栈现有木料 ${Math.floor(s.storageStock('wood'))}、石料 ${Math.floor(s.storageStock('stone'))}${c.iron ? `、铁器 ${Math.floor(s.storageStock('iron'))}` : ''}。</p>`);
       }
       const rc = recipeText(b.type);
       if (rc) row('产出', rc);
@@ -517,7 +517,7 @@ export class UI {
         row('饲料', `${GOOD_NAME[b.type === 'pasture' ? 'hay' : 'food']} ${Math.floor(b.feed)}`, b.feed > 0 ? 'ok' : 'bad');
         row('待运', ['milk', 'egg', 'wool', 'meat'].filter(g => b[g] >= 1 || (b.type === 'pasture' && (g === 'milk' || g === 'wool')) || (g === 'egg' && b.type === 'coop') || g === 'meat').map(g => `${GOOD_NAME[g]} ${Math.floor(b[g])}`).join(' · '));
       }
-    if (['farm', 'mulberry', 'fishery', 'meadow', 'teagarden', 'grove', 'lumber', 'mine', 'herbs'].includes(b.type)) row({ farm: '长势', mulberry: '长势', fishery: '渔获', meadow: '牧草', teagarden: '采制', grove: '割漆', lumber: '伐木', mine: '采矿', herbs: '草药' }[b.type], `${Math.round((b.growth || 0) * 100)}%`);
+    if (['farm', 'mulberry', 'fishery', 'meadow', 'teagarden', 'grove', 'lumber', 'mine', 'herbs', 'quarry'].includes(b.type)) row({ quarry: '采石', farm: '长势', mulberry: '长势', fishery: '渔获', meadow: '牧草', teagarden: '采制', grove: '割漆', lumber: '伐木', mine: '采矿', herbs: '草药' }[b.type], `${Math.round((b.growth || 0) * 100)}%`);
       if (b.type === 'granary') { row('粮食', `${Math.floor(b.food)}`); if (b.fish + b.meat > 0) row('鱼 · 肉', `${Math.floor(b.fish)} · ${Math.floor(b.meat)}`); row('容量', `${Math.floor(b.food + b.fish + b.meat)} / ${this.sim.capacity(b)}`); }
       if (b.type === 'market') for (const [g, v] of Object.entries(b.stock)) if (g === 'food' || v >= 1) row(GOOD_NAME[g], `${Math.floor(v)}`);
       if (b.type === 'textile') { row('羊毛', `${Math.floor(b.wool)}`, b.wool >= 20 ? 'ok' : 'bad'); row('纺织进度', `${Math.round(b.prog * 100)}%`); row('待运毛布', `${Math.floor(b.out)}`); }

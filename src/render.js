@@ -79,11 +79,61 @@ export class Renderer {
     world.on('update', b => this.addBuilding(b, true));
     world.on('remove', b => this.removeBuilding(b));
     world.on('roads', () => this.reorientHouses());
+    world.on('roads', () => this.updateMapProps());
+    world.on('build', () => this.updateMapProps());
+    world.on('remove', () => this.updateMapProps());
     world.on('flood', () => this.updateHazards());
     world.on('tiles', () => this.updateHazards());
     this.updateTiles();
     this.updateHazards();
+    this.updateMapProps();
     this.flow = new FlowLayer(this.scene);
+  }
+
+  // ---------- 地图上的小件：石桥、铁矿脉的矿石（实例化，一种一次画完） ----------
+  propParts(name) {
+    this.propCache ||= {};
+    if (this.propCache[name]) return this.propCache[name];
+    const g = makeProp(name); g.updateMatrixWorld(true);
+    const parts = [];
+    g.traverse(o => { if (o.isMesh) { const geo = o.geometry.clone().applyMatrix4(o.matrixWorld); parts.push({ geo, mat: o.material }); } });
+    return (this.propCache[name] = parts);
+  }
+  instancedProp(name, mats) {
+    const grp = new THREE.Group();
+    if (!mats.length) return grp;
+    for (const { geo, mat } of this.propParts(name)) {
+      const im = new THREE.InstancedMesh(geo, mat, mats.length);
+      mats.forEach((m, n) => im.setMatrixAt(n, m));
+      im.castShadow = true; im.receiveShadow = true;
+      im.computeBoundingSphere();
+      grp.add(im);
+    }
+    return grp;
+  }
+  updateMapProps() {
+    const W = this.world;
+    if (this.mapProps) { this.scene.remove(this.mapProps); this.mapProps.traverse(o => { if (o.isInstancedMesh) o.dispose(); }); }
+    this.mapProps = new THREE.Group();
+    const bridges = [], rocks = [[], []];
+    const m4 = (x, y, z, ry, s = 1) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry), new THREE.Vector3(s, s, s));
+    for (let k = 0; k < N * N; k++) {
+      const i = k % N, j = (k / N) | 0, x = i + 0.5 - N / 2, z = j + 0.5 - N / 2;
+      if (W.isBridge(k)) {
+        // 东西两边有路（或是桥头）就东西向，否则南北向
+        const ew = (W.inside(i - 1, j) && W.road[k - 1]) || (W.inside(i + 1, j) && W.road[k + 1]);
+        const ns = (W.inside(i, j - 1) && W.road[k - N]) || (W.inside(i, j + 1) && W.road[k + N]);
+        bridges.push(m4(x, 0, z, ew || !ns ? 0 : Math.PI / 2));
+      }
+      if (W.ore[k] && W.occ[k] < 0 && !W.road[k]) {
+        const h = W.hash(i, j, 9);
+        rocks[h < 0.5 ? 0 : 1].push(m4(x + (h - 0.5) * 0.3, Math.max(0, W.heightAt(i + 0.5, j + 0.5)), z, h * 6.28, 0.85 + h * 0.4));
+      }
+    }
+    this.mapProps.add(this.instancedProp('bridge', bridges));
+    this.mapProps.add(this.instancedProp('ore_rocks0', rocks[0]));
+    this.mapProps.add(this.instancedProp('ore_rocks1', rocks[1]));
+    this.scene.add(this.mapProps);
   }
 
   // ---------- 格子数据纹理 ----------
@@ -114,6 +164,7 @@ export class Renderer {
     for (let k = 0; k < N * N; k++) {
       d[k * 4] = W.flooded && W.flooded[k] ? 255 : 0;
       d[k * 4 + 1] = W.floodRisk && W.floodRisk[k] ? 255 : 0;
+      d[k * 4 + 3] = W.ore[k] ? 255 : 0;   // 铁矿脉：地面发红
       if (!(this.deltaDirty || []).includes(k)) d[k * 4 + 2] = 128;
     }
     this.hazTex.needsUpdate = true;
@@ -223,6 +274,9 @@ ${BRUSH_GLSL}`)
   col = mix(col, vec3(0.42, 0.36, 0.24), smoothstep(0.5, 0.0, h) * rock * step(0.06, h) * 0.6);
   col = mix(col, vec3(0.16, 0.24, 0.12), smoothstep(0.15, 0.6, h) * (1.0 - rock) * 0.7);
   col = mix(col, vec3(0.36, 0.52, 0.48), smoothstep(2.4, 3.1, h + n2 * 0.5));
+  // 铁矿脉：红褐色的土
+  float oreV = texture2D(uHaz, uvT).a * inside;
+  col = mix(col, mix(vec3(0.42, 0.2, 0.11), vec3(0.58, 0.32, 0.17), n2), oreV * 0.6 * (0.75 + 0.25 * n1));
   // 田垄
   float soil = smoothstep(0.45, 0.6, T.g) * inside;
   float furrow = 0.5 + 0.5 * sin(tp.x * 3.14159 * 6.0);
@@ -799,8 +853,9 @@ ${BRUSH_GLSL}`)
     const c = (v, per) => Math.ceil(Math.max(0, v - 0.01) / per);
     switch (b.type) {
       case 'granary': return { food: c(b.food, 100), fish: c(b.fish, 15), meat: c(b.meat, 20), milk: c(b.milk, 15), egg: c(b.egg, 20) };
-      case 'warehouse': return { pottery: c(b.goods.pottery, 25), silk: c(b.goods.silk, 25), tea: c(b.goods.tea, 15), lacquer: c(b.goods.lacquer, 10), wood: c(b.goods.wood || 0, 20), cloth: c(b.goods.cloth || 0, 10), iron: c(b.goods.iron || 0, 10), wine: c(b.goods.wine || 0, 12) };
+      case 'warehouse': return { pottery: c(b.goods.pottery, 25), silk: c(b.goods.silk, 25), tea: c(b.goods.tea, 15), lacquer: c(b.goods.lacquer, 10), wood: c(b.goods.wood || 0, 20), cloth: c(b.goods.cloth || 0, 10), iron: c(b.goods.iron || 0, 10), wine: c(b.goods.wine || 0, 12), stone: c(b.goods.stone || 0, 20) };
       case 'mine': return { ore: b.growth >= 1 ? 99 : Math.floor(b.growth * 6) };
+      case 'quarry': return { stone: b.growth >= 1 ? 99 : Math.floor(b.growth * 6) };
       case 'herbs': return { herb: b.growth >= 1 ? 99 : Math.floor(b.growth * 4) };
       case 'smithy': return { ore: c(b.ore, 25), wood: c(b.wood, 8), iron: c(b.out, 4) };
       case 'brewery': return { grain: c(b.grain, 20), wine: c(b.out, 5) };
@@ -989,7 +1044,9 @@ ${BRUSH_GLSL}`)
       let g = this.walkerMeshes.get(wk.id);
       if (!g) { g = makeWalker(wk.kind); this.scene.add(g); this.walkerMeshes.set(wk.id, g); }
       const p = this.sim.walkerPose(wk);
-      const h = Math.max(0.0, this.world.heightAt(p.x, p.z));
+      // 走在石桥上：桥面高度
+      const tk = Math.floor(p.z) * N + Math.floor(p.x);
+      const h = this.world.isBridge(tk) ? 0.1 : Math.max(0.0, this.world.heightAt(p.x, p.z));
       const bob = Math.abs(Math.sin(this.time * 9 + wk.id)) * 0.02 * (this.sim.speed > 0 ? 1 : 0);
       g.position.set(p.x - N / 2, h, p.z - N / 2);
       g.userData.inner.position.y = bob;

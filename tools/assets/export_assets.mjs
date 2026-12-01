@@ -6,7 +6,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as THREE from 'three';
-import { makeBuilding, makeWalker, makeAnimal, makeFlag, makePlough, M } from './source.js';
+import { makeBuilding, makeWalker, makeAnimal, makeFlag, makePlough, makeBridge, makeOreRocks, M } from './source.js';
 import { makeTreeVariants } from './tree_source.js';
 import { BUILDINGS } from '../../src/config.js';
 
@@ -115,7 +115,7 @@ for (const k of ['immigrant', 'cart', 'hauler', 'porter', 'peddler', 'priest', '
 // ---------- 家禽家畜 ----------
 for (const k of ['buffalo', 'pig', 'sheep', 'dog', 'donkey', 'donkeyPacked', 'hen', 'chicken', 'duck', 'goose']) exportAnimal(k);
 // ---------- 小件 ----------
-for (const [name, g] of [['flag_red', makeFlag('red')], ['flag_gold', makeFlag('gold')], ['plough', makePlough()]]) {
+for (const [name, g] of [['flag_red', makeFlag('red')], ['flag_gold', makeFlag('gold')], ['plough', makePlough()], ['bridge', makeBridge()], ['ore_rocks0', makeOreRocks(0)], ['ore_rocks1', makeOreRocks(1)]]) {
   g.updateMatrixWorld(true); const inv = new THREE.Matrix4().copy(g.matrixWorld).invert(), parts = [];
   g.traverse(o => { if (o.isMesh) parts.push(part(o, inv, 'static')); });
   save(name, 'prop', parts);

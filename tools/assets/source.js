@@ -38,9 +38,9 @@ function cylGeo(rt, rb, h, s) { const n = Math.min(16, Math.max(s, 12)); return 
 function coneGeo(r, h, s) { const n = s <= 4 ? s : Math.min(16, Math.max(s, 12)); return cached(`k${r},${h},${n}`, () => { const g = new THREE.ConeGeometry(r, h, n); g.translate(0, h / 2, 0); return g; }); }
 function sphGeo(r) { return cached(`s${r}`, () => new THREE.SphereGeometry(r, 14, 10)); }
 // 太湖石：噪声起伏的光滑曲面
-function rockGeo(r, seed = 1) {
-  return cached(`rock${r},${seed}`, () => {
-    const g = new THREE.SphereGeometry(r, 20, 14), p = g.attributes.position, v = new THREE.Vector3();
+function rockGeo(r, seed = 1, ws = 20, hs = 14) {
+  return cached(`rock${r},${seed},${ws}`, () => {
+    const g = new THREE.SphereGeometry(r, ws, hs), p = g.attributes.position, v = new THREE.Vector3();
     for (let i = 0; i < p.count; i++) {
       v.fromBufferAttribute(p, i);
       const n = v.clone().normalize();
@@ -212,6 +212,7 @@ const ITEM = {
     b.position.set(x, y, z); b.rotation.y = k; g.add(b); return b;
   },
   cloth: (g, x, y, z, k = 0) => { const m = add(g, cylGeo(0.026, 0.026, 0.14, 12), CLOTHS()[k % 4], x, y + 0.026, z); m.rotation.z = Math.PI / 2; m.position.x = x; return m; },
+  stone: (g, x, y, z, k = 0) => { const m = box(g, 0.13, 0.07, 0.09, k % 3 ? M.stone : M.plinth, x, y, z); m.rotation.y = (k % 2) * 0.12; return m; },
   ore: (g, x, y, z, k = 0) => { const m = add(g, rockGeo(0.055, 31 + k * 3), M.ore, x, y + 0.03, z); m.scale.set(1.1, 0.75, 1); return m; },
   iron: (g, x, y, z, k = 0) => {
     if (k % 2) { const b = new THREE.Group(); const h = add(b, cylGeo(0.006, 0.006, 0.16, 8), M.wood, 0, 0.01, 0); h.rotation.z = Math.PI / 2; h.position.x = -0.08 + 0.08; box(b, 0.04, 0.008, 0.05, M.iron, 0.07, 0.006, 0); b.position.set(x, y, z); b.rotation.y = k * 0.4; g.add(b); return b; }
@@ -796,6 +797,7 @@ function makeWarehouse() {
   lay(g, 'wood', 'wood', 6, 0.72, 0.06, -0.15, 1, 0, 0.12, 3, 0.1);
   lay(g, 'cloth', 'cloth', 6, -0.35, 0.06, 0.66, 3, 0.16, 0, 3, 0.052);
   lay(g, 'wine', 'wine', 6, -0.72, 0.06, 0.82, 6, 0.1, 0);
+  lay(g, 'stone', 'stone', 6, 0.8, 0.06, 0.6, 1, 0, 0.13, 2, 0.075);
   lay(g, 'iron', 'iron', 6, -0.8, 0.06, -0.62, 2, 0.11, 0.12);
   spot(g, -0.15, 0.45, 0.4, 'carry'); spot(g, 0.2, 0.55, -0.6, 'carry'); spot(g, 0.0, 0.15, Math.PI, 'work'); spot(g, -0.7, 0.42, 1.2, 'work');
   return finish(g);
@@ -1263,6 +1265,55 @@ function makeLumber() {
   return finish(g);
 }
 
+// ---------- 采石场：凿成台阶的石崖、吊石木架、石料堆、工棚 ----------
+function makeQuarry() {
+  const g = new THREE.Group();
+  box(g, 1.8, 0.02, 1.8, M.dirt, 0, 0, 0);
+  // 后面的石崖：一级级凿下去的台阶
+  for (const [w, h, d, z] of [[1.7, 0.5, 0.3, -0.72], [1.4, 0.34, 0.26, -0.45], [1.0, 0.18, 0.22, -0.22]]) box(g, w, h, d, M.stone, -0.05, 0.02, z);
+  for (const [x, z, r, sd] of [[-0.7, -0.72, 0.2, 51], [0.65, -0.7, 0.22, 53], [0.0, -0.8, 0.18, 57]]) { const rk = add(g, rockGeo(r, sd), M.plinth, x, 0.45, z); rk.scale.set(1.2, 0.7, 0.8); }
+  // 凿痕：几道深色缝
+  for (const x of [-0.5, -0.1, 0.3]) box(g, 0.012, 0.3, 0.01, M.soot, x, 0.06, -0.57);
+  // 吊石木架：两根斜柱 + 横梁 + 吊着的石块
+  for (const sx of [-1, 1]) { const p = box(g, 0.03, 0.6, 0.03, M.wood, 0.45 + sx * 0.18, 0.02, -0.05); p.rotation.z = -sx * 0.22; }
+  box(g, 0.44, 0.03, 0.03, M.wood, 0.45, 0.6, -0.05);
+  box(g, 0.006, 0.24, 0.006, M.straw, 0.45, 0.36, -0.05);
+  box(g, 0.16, 0.1, 0.12, M.stone, 0.45, 0.26, -0.05);
+  // 拖石头的木橇
+  box(g, 0.32, 0.03, 0.16, M.wood, -0.35, 0.02, 0.15);
+  box(g, 0.2, 0.1, 0.12, M.stone, -0.35, 0.05, 0.15);
+  // 工棚
+  for (const [x, z] of [[0.35, 0.45], [0.82, 0.45], [0.35, 0.82], [0.82, 0.82]]) box(g, 0.025, 0.26, 0.025, M.wood, x, 0, z);
+  roof(g, 0.52, 0.42, 0.12, M.thatch, null, 0.585, 0.26, 0.635, { over: 0.06, thick: 0.04, lift: 0, p: 1.1, ridge: false });
+  for (let k = 0; k < 3; k++) { const t = box(g, 0.01, 0.2, 0.01, M.wood, 0.45 + k * 0.09, 0.02, 0.78); t.rotation.z = 0.2; }
+  // 碎石
+  for (let k = 0; k < 7; k++) add(g, rockGeo(0.03 + (k % 3) * 0.01, 60 + k), M.stone, -0.75 + k * 0.17, 0.02, -0.05 + (k % 2) * 0.1);
+  lay(g, 'stone', 'stone', 6, -0.7, 0.02, 0.5, 2, 0.16, 0.13, 4, 0.075);
+  spot(g, -0.4, -0.12, Math.PI, 'dig'); spot(g, 0.1, -0.1, Math.PI, 'dig'); spot(g, 0.45, 0.2, Math.PI, 'work'); spot(g, -0.3, 0.35, 0.6, 'carry');
+  return finish(g);
+}
+
+// ---------- 石桥（一格，沿东西向；南北向的转 90°） ----------
+export function makeBridge() {
+  const g = new THREE.Group();
+  box(g, 0.24, 0.98, 0.5, M.plinth, 0, -0.92, 0);
+  box(g, 1.02, 0.06, 0.62, M.stone, 0, 0.04, 0);
+  for (let k = 0; k < 5; k++) box(g, 0.004, 0.003, 0.6, M.plinth, -0.4 + k * 0.2, 0.1, 0);
+  for (const z of [-0.29, 0.29]) {
+    box(g, 1.02, 0.05, 0.04, M.stone, 0, 0.1, z);
+    for (const x of [-0.45, 0, 0.45]) box(g, 0.06, 0.1, 0.06, M.stone, x, 0.1, z);
+  }
+  return finish(g);
+}
+
+// ---------- 铁矿脉：散在地上的红褐色矿石（两种摆法） ----------
+export function makeOreRocks(v) {
+  const g = new THREE.Group();
+  const pts = v ? [[-0.2, 0.15, 0.09], [0.18, -0.1, 0.07], [0.05, 0.25, 0.05], [-0.15, -0.22, 0.06]] : [[0.1, 0.1, 0.1], [-0.22, -0.05, 0.06], [0.2, -0.22, 0.05], [-0.05, 0.28, 0.045], [0.3, 0.2, 0.04]];
+  pts.forEach(([x, z, r], k) => { const m = add(g, rockGeo(r, 80 + k * 7 + v * 31, 9, 6), k % 2 ? M.ore : M.terracotta, x, -0.01, z); m.scale.set(1.2, 0.6, 1); });
+  return finish(g);
+}
+
 // ---------- 铁矿：山脚矿洞、木支架、矿车轨道、辘轳井架、矿石堆 ----------
 function makeMine() {
   const g = new THREE.Group();
@@ -1595,6 +1646,7 @@ export function makeBuilding(type, level = 0, size = 1) {
     case 'lumber': return makeLumber();
     case 'textile': return makeTextile();
     case 'mine': return makeMine();
+    case 'quarry': return makeQuarry();
     case 'smithy': return makeSmithy();
     case 'brewery': return makeBrewery();
     case 'herbs': return makeHerbs();
@@ -1701,6 +1753,7 @@ export function makeWalker(kind) {
     c = grp('wool'); for (const [x, y] of [[-0.035, 0.1], [0.035, 0.1], [0, 0.14]]) add(c, sphGeo(0.04), AM.wool, x, y, 0.15);
     c = grp('cloth'); [0, 1, 2].forEach(k => { const m = add(c, cylGeo(0.024, 0.024, 0.13, 10), CLOTHS()[k], 0, 0.1 + k * 0.045, 0.15); m.rotation.z = Math.PI / 2; });
     c = grp('wood'); for (const [x, y] of [[-0.03, 0.1], [0.03, 0.1], [0, 0.145]]) { const l = add(c, cylGeo(0.022, 0.022, 0.2, 10), M.wood, x, y, 0.15); l.rotation.x = Math.PI / 2; }
+    c = grp('stone'); for (const [x, y] of [[-0.035, 0.1], [0.035, 0.1], [0, 0.15]]) box(c, 0.06, 0.045, 0.1, M.stone, x, y - 0.02, 0.15);
     c = grp('ore'); for (const [x, y, z] of [[-0.035, 0.1, 0.12], [0.035, 0.1, 0.18], [0, 0.135, 0.15]]) add(c, rockGeo(0.035, 41 + x * 100), M.ore, x, y, z);
     c = grp('iron'); for (const x of [-0.04, 0.04]) add(c, latheGeo('wok', [[0.0, 0], [0.02, 0], [0.045, 0.012], [0.058, 0.03], [0.055, 0.032], [0.0, 0.01]]), M.iron, x, 0.08, 0.15).scale.setScalar(0.8);
     c = grp('wine'); for (const x of [-0.04, 0.04]) { add(c, latheGeo('jar', JAR), M.terracotta, x, 0.075, 0.15).scale.setScalar(0.6); cyl(c, 0.018, 0.018, 0.008, 10, M.clothRed, x, 0.148, 0.15); }

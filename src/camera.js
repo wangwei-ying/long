@@ -26,7 +26,7 @@ export class CameraRig {
     const k = (2 * this.dist * Math.tan((this.camera.fov * Math.PI) / 360)) / viewH;
     this.pan(-px * k, -py * k / Math.sin(this.pitch));
   }
-  zoom(f) { this.distGoal = Math.max(7, Math.min(62, this.distGoal * f)); }
+  zoom(f) { this.distGoal = Math.max(7, Math.min(80, this.distGoal * f)); }
   rotate(d) { this.yawGoal += d; }
   tilt(d) { this.pitchGoal = Math.max(0.5, Math.min(1.35, this.pitchGoal + d)); }
 

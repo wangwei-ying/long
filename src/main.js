@@ -22,7 +22,7 @@ class Game {
     this.sim = new Sim(this.world);
     this.renderer = new Renderer(this.canvas, this.world, this.sim);
     this.rig = new CameraRig(this.renderer.camera);
-    this.rig.target.set(-9, 0, 1); this.rig.goal.copy(this.rig.target);
+    this.rig.target.set(15 - N / 2, 0, 25 - N / 2); this.rig.goal.copy(this.rig.target);
     this.tool = 'select';
     this.overlayUser = 0;
     this.drag = null;

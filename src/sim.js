@@ -10,12 +10,12 @@ import {
   LACQUER_BATCH, LACQUER_MONTHS, LACQUER_OUT, LACQUER_WOOD, LUMBER_MONTHS, LUMBER_YIELD, SILK_OUT,
   EDU_MONTHS, OPERA_MONTHS, BLD_MAX_LEVEL, LV_MULT, UPGRADE, WEAVE_BATCH, WEAVE_MONTHS, CLOTH_OUT, BONUS_GOODS,
   MINE_MONTHS, MINE_YIELD, HERB_MONTHS, HERB_YIELD, SMELT_BATCH, SMELT_WOOD, SMELT_OUT, SMELT_MONTHS, BREW_BATCH, BREW_OUT, BREW_MONTHS,
-  PLAGUE, HEALTH_MONTHS,
+  PLAGUE, HEALTH_MONTHS, QUARRY_MONTHS, QUARRY_YIELD, FELL_PER_HARVEST, REGROW_MONTHS, FELL_RADIUS, BRIDGE_COST, BRIDGE_STONE, T_WATER, T_GRASS,
 } from './config.js';
 
 const SPEED = { hauler: 1.25, immigrant: 1.7, cart: 1.25, porter: 1.6, peddler: 1.5, priest: 1.3, teller: 1.35, scholar: 1.3, actor: 1.35, fireman: 2.4, watchman: 1.35, mason: 1.3, caravan: 1.15, doctor: 1.35 };
 // 每种货存在哪类建筑里：粮仓（粮鱼肉）、货栈（陶丝茶漆器），半成品直接进作坊
-const STORE_OF = { ore: 'smithy', herb: 'apothecary', iron: 'warehouse', wine: 'warehouse', wool: 'textile', cloth: 'warehouse', milk: 'granary', egg: 'granary', hay: 'pasture', food: 'granary', fish: 'granary', meat: 'granary', pottery: 'warehouse', silk: 'warehouse', tea: 'warehouse', lacquer: 'warehouse', wood: 'warehouse', cocoon: 'silk', sap: 'lacquer' };
+const STORE_OF = { stone: 'warehouse', ore: 'smithy', herb: 'apothecary', iron: 'warehouse', wine: 'warehouse', wool: 'textile', cloth: 'warehouse', milk: 'granary', egg: 'granary', hay: 'pasture', food: 'granary', fish: 'granary', meat: 'granary', pottery: 'warehouse', silk: 'warehouse', tea: 'warehouse', lacquer: 'warehouse', wood: 'warehouse', cocoon: 'silk', sap: 'lacquer' };
 const SILK_COCOON_CAP = 120, KILN_OUT_CAP = 60, SAP_CAP = 120, WOOD_CAP = 30, FEED_CAP = 60, ORE_CAP = 120, GRAIN_CAP = 90;
 // 半成品存在作坊的哪个字段里
 const FIELD = { cocoon: 'cocoon', hay: 'feed', wool: 'wool', sap: 'sap', ore: 'ore', herb: 'herb', wood: 'wood' };
@@ -42,7 +42,7 @@ const GROWERS = {
   fishery: [FISH_MONTHS, FISH_YIELD, 'fish', '渔获'], meadow: [MEADOW_MONTHS, MEADOW_YIELD, 'hay', '牧草'],
   teagarden: [TEA_MONTHS, TEA_YIELD, 'tea', '茶树'], grove: [GROVE_MONTHS, GROVE_YIELD, 'sap', '漆树'],
   lumber: [LUMBER_MONTHS, LUMBER_YIELD, 'wood', '伐木'],
-  mine: [MINE_MONTHS, MINE_YIELD, 'ore', '采矿'], herbs: [HERB_MONTHS, HERB_YIELD, 'herb', '草药'],
+  mine: [MINE_MONTHS, MINE_YIELD, 'ore', '采矿'], quarry: [QUARRY_MONTHS, QUARRY_YIELD, 'stone', '采石'], herbs: [HERB_MONTHS, HERB_YIELD, 'herb', '草药'],
 };
 // 巡游类：类型 → [步行者, 标志, 冷却, 步数, 出门时状态, 在家时状态]
 const ROAMERS = {
@@ -82,6 +82,7 @@ export class Sim {
     this.won = false;
     this.over = false;
     this.lastTrade = null;
+    this.regrow = [];      // 砍过的树：[格子, 长回来的时间, 树种]
   }
   get deadlineT() { return DEADLINE_YEARS * 12; }
 
@@ -147,22 +148,30 @@ export class Sim {
       }
       return { cost, ok, reason: ok ? null : (reason || '没有可拆除的东西') };
     }
+    let stone = 0;
     for (const [i, j] of tiles) {
       const r = this.w.canPlace(kind, i, j);
-      if (r.ok) { cost += def.cost + r.trees * 2; ok++; } else reason = reason || r.reason;
+      if (r.ok) { cost += this.tileCost(kind, i, j) + r.trees * 2; stone += this.tileStone(kind, i, j); ok++; } else reason = reason || r.reason;
     }
-    return { cost, ok, reason: ok ? null : reason };
+    if (ok && stone > this.storageStock('stone')) return { cost, stone, ok: 0, reason: `石料不足（要 ${stone}，货栈里有 ${Math.floor(this.storageStock('stone'))}；先建采石场）` };
+    return { cost, stone, ok, reason: ok ? null : reason };
   }
+  // 每格造价：河面上的路是石桥
+  tileCost(kind, i, j) { return kind === 'road' && this.w.type[this.w.idx(i, j)] === T_WATER ? BRIDGE_COST : BUILDINGS[kind].cost; }
+  tileStone(kind, i, j) { return kind === 'road' ? (this.w.type[this.w.idx(i, j)] === T_WATER ? BRIDGE_STONE : 0) : (BUILDINGS[kind].stone || 0); }
 
   apply(kind, tiles) {
     const def = BUILDINGS[kind];
     if (kind === 'clear') return this.demolish(tiles);
     let placed = 0, spent = 0, lastReason = null, broke = false, roads = false;
+    let noStone = false;
     for (const [i, j] of tiles) {
       const r = this.w.canPlace(kind, i, j);
       if (!r.ok) { lastReason = r.reason; continue; }
-      const cost = def.cost + r.trees * 2;
+      const cost = this.tileCost(kind, i, j) + r.trees * 2, stone = this.tileStone(kind, i, j);
       if (this.money < cost) { broke = true; break; }
+      if (stone && this.storageStock('stone') < stone) { noStone = true; break; }
+      if (stone) { this.storageTake('stone', stone); this.cur.cons.stone += stone; }
       this.money -= cost; spent += cost; placed++;
       if (kind === 'road') { this.w.placeRoad(i, j); roads = true; }
       else {
@@ -173,6 +182,7 @@ export class Sim {
     }
     if (placed) { this.w.recomputeAll(); if (roads) this.w.emit('roads'); }
     if (broke) this.msg('铜钱不足', 'warn');
+    else if (noStone) this.msg(`石料不足（货栈里要有石料；先在山崖下建采石场）`, 'warn');
     else if (!placed && lastReason) this.msg(lastReason, 'warn');
     return { placed, spent };
   }
@@ -203,7 +213,7 @@ export class Sim {
     if (BUILDINGS[b.type]?.workers) Object.assign(b, { lvl: 1, want: null }); // want：玩家设定的工人数，null 为按上限
     switch (b.type) {
       case 'house': Object.assign(b, { level: 0, pop: 0, incoming: 0, ...zeros(MARKET_GOODS), faithUntil: -1, funUntil: -1, eduUntil: -1, operaUntil: -1, healthUntil: -1, sick: 0, ill: false, illT: 0, illLoss: 0, evo: 0, down: 0 }); break;
-      case 'farm': case 'mulberry': case 'fishery': case 'meadow': case 'teagarden': case 'grove': case 'lumber': case 'mine': case 'herbs': Object.assign(b, { growth: 0, cartOut: false }); break;
+      case 'farm': case 'mulberry': case 'fishery': case 'meadow': case 'teagarden': case 'grove': case 'lumber': case 'mine': case 'herbs': case 'quarry': Object.assign(b, { growth: 0, cartOut: false }); break;
       case 'smithy': Object.assign(b, { ore: 0, wood: 0, prog: 0, out: 0, cartOut: false, haulOut: false }); break;
       case 'brewery': Object.assign(b, { grain: 0, prog: 0, out: 0, cartOut: false, haulOut: false }); break;
       case 'apothecary': Object.assign(b, { herb: 0, doctorOut: false, cd: 1 }); break;
@@ -230,7 +240,7 @@ export class Sim {
     const W = this.w;
     const roads = []; for (let k = 0; k < W.road.length; k++) if (W.road[k]) roads.push(k);
     return {
-      v: 3, seed: W.seed, money: this.money, t: this.t, stage: this.stage, goalsDone: [...this.goalsDone],
+      v: 4, N: W.N, regrow: this.regrow, seed: W.seed, money: this.money, t: this.t, stage: this.stage, goalsDone: [...this.goalsDone],
       record: this.record, trade: this.trade, history: this.history || [], cur: this.cur, nextCaravan: this.nextCaravan, floodComing: this.floodComing, debtMonths: this.debtMonths, won: this.won, over: this.over,
       nextId: W.nextId, roads, trees: Array.from(W.tree).join(''),
       buildings: [...W.buildings.values()].map(b => { const o = { ...b }; delete o.status; delete o.wxInfo; return o; }),
@@ -240,8 +250,11 @@ export class Sim {
     const W = this.w;
     W.road.fill(0);
     for (let k = 0; k < W.road.length; k++) if (W.protectedRoad[k]) W.road[k] = 1;
-    for (const k of d.roads) W.road[k] = 1;
-    for (let k = 0; k < W.tree.length; k++) W.tree[k] = +d.trees[k] || 0;
+    // 旧存档的地图是 48 格：按坐标换算到现在的大地图（老城区位置不变，新开的地保留原样的树）
+    const oldN = d.N || 48, map = k => oldN === W.N ? k : W.idx(k % oldN, (k / oldN) | 0);
+    for (const k of d.roads) W.road[map(k)] = 1;
+    for (let k = 0; k < oldN * oldN; k++) W.tree[map(k)] = +d.trees[k] || 0;
+    this.regrow = (d.regrow || []).map(([k, at, kind]) => [map(k), at, kind]);
     W.occ.fill(-1);
     W.buildings.clear();
     for (const o of d.buildings) {
@@ -283,7 +296,7 @@ export class Sim {
       switch (b.type) {
         case 'house': this.updateHouse(b, dt); break;
         case 'pasture': case 'pigsty': case 'coop': this.updateRanch(b, dm); break;
-        case 'farm': case 'mulberry': case 'fishery': case 'meadow': case 'teagarden': case 'grove': case 'lumber': case 'mine': case 'herbs': {
+        case 'farm': case 'mulberry': case 'fishery': case 'meadow': case 'teagarden': case 'grove': case 'lumber': case 'mine': case 'herbs': case 'quarry': {
           const [mo, yld, good, label] = GROWERS[b.type];
           this.updateGrower(b, dm, mo, good, yld, label); break;
         }
@@ -383,6 +396,7 @@ export class Sim {
     if (this.money >= 0) this.inDebt = false;
     this.emit('month', net);
     this.record.maxPop = Math.max(this.record.maxPop, this.population);
+    this.regrowTrees();
     this.monthEvents();
   }
 
@@ -662,8 +676,8 @@ export class Sim {
     if (b.type === 'granary') return this.capacity(b) - FOODS.reduce((a, f) => a + b[f], 0);
     if (b.type === 'warehouse') {
       const free = this.capacity(b) - WARES.reduce((a, g) => a + (b.goods[g] || 0), 0);
-      // 木料最多占货栈三成，免得把陶丝茶漆挤没地方放
-      return good === 'wood' ? Math.min(free, Math.round(this.capacity(b) * 0.3) - (b.goods.wood || 0)) : free;
+      // 木料、石料各最多占货栈三成，免得把陶丝茶漆挤没地方放
+      return good === 'wood' || good === 'stone' ? Math.min(free, Math.round(this.capacity(b) * 0.3) - (b.goods[good] || 0)) : free;
     }
     if (b.type === 'silk') return SILK_COCOON_CAP - b.cocoon;
     if (b.type === 'smithy') return ORE_CAP - b.ore;
@@ -690,7 +704,7 @@ export class Sim {
   upgradeCost(b) {
     const next = (b.lvl || 1) + 1, u = UPGRADE[next];
     if (!BUILDINGS[b.type].workers || !u) return null;
-    return { level: next, money: Math.round(BUILDINGS[b.type].cost * u.money), wood: u.wood, iron: u.iron || 0 };
+    return { level: next, money: Math.round(BUILDINGS[b.type].cost * u.money), wood: u.wood, stone: u.stone || 0, iron: u.iron || 0 };
   }
   // 返回 null 表示成功，否则返回原因
   upgrade(b) {
@@ -698,11 +712,13 @@ export class Sim {
     if (!c) return '已是最高等级';
     if (this.money < c.money) return `铜钱不足（要 ${c.money} 文）`;
     if (this.storageStock('wood') < c.wood) return `木料不足（货栈里要有 ${c.wood}，先建伐木场）`;
+    if (c.stone && this.storageStock('stone') < c.stone) return `石料不足（货栈里要有 ${c.stone}，先建采石场）`;
     if (c.iron && this.storageStock('iron') < c.iron) return `铁器不足（货栈里要有 ${c.iron}，铁矿 → 冶铁坊）`;
     this.money -= c.money;
     this.storageTake('wood', c.wood);
     this.cur.cons.wood += c.wood;
     if (c.iron) { this.storageTake('iron', c.iron); this.cur.cons.iron += c.iron; }
+    if (c.stone) { this.storageTake('stone', c.stone); this.cur.cons.stone += c.stone; }
     const keepFull = b.want == null;
     b.lvl = c.level;
     if (!keepFull) b.want = Math.min(b.want, this.maxWorkers(b));
@@ -731,18 +747,45 @@ export class Sim {
 
   updateGrower(b, dm, months, good, yieldAmt, label) {
     if (!this.w.isConnected(b)) { b.status = '未与官道连通'; b.icon = '无路'; b.active = false; return; }
+    if (b.type === 'lumber' && b.growth < 1 && !this.w.treesAround(b.i, b.j, b.size, FELL_RADIUS)) {
+      b.active = false; b.icon = '断料'; b.status = `附近三格的树砍光了，等树长回来（约 ${REGROW_MONTHS} 个月），或在别的林边另建`; return;
+    }
     if (b.growth < 1) {
       b.growth = Math.min(1, b.growth + dm / months * b.eff);
       b.active = b.eff > 0;
       b.icon = b.eff <= 0 ? '缺工' : null;
-      b.status = b.eff <= 0 ? '无人做工，庄稼停长' : b.staff < b.need ? '人手不足，生长缓慢' : `${label}生长中`;
+      const BUSY = { mine: '矿工开采中', quarry: '石匠凿石中', lumber: '伐木中', fishery: '撒网捕鱼中', grove: '割漆中', teagarden: '采茶制茶中', meadow: '牧草生长中' };
+      b.status = b.eff <= 0 ? (b.type === 'farm' || b.type === 'mulberry' ? '无人做工，庄稼停长' : '无人做工') : b.staff < b.need ? '人手不足，进度缓慢' : (BUSY[b.type] || `${label}生长中`);
       return;
     }
     b.active = false;
     if (b.cartOut) { b.status = '推车运送中'; b.icon = null; return; }
-    if (this.sendCart(b, good, yieldAmt)) { b.growth = 0; b.status = '推车运送中'; b.icon = null; this.cur.prod[good] += yieldAmt; }
+    if (this.sendCart(b, good, yieldAmt)) { b.growth = 0; b.status = '推车运送中'; b.icon = null; this.cur.prod[good] += yieldAmt; if (b.type === 'lumber') this.fellTrees(b, FELL_PER_HARVEST); }
     else if (good === 'herb' && this.countType('apothecary')) { b.status = '药铺的草药还够用，晒好的先存着'; b.icon = null; }
     else { b.status = `已收获，${BUILDINGS[STORE_OF[good]].name}满了或到不了`; b.icon = '满仓'; }
+  }
+
+  // 伐木场砍掉最近的几棵树；树桩过些月份长回来
+  fellTrees(b, n) {
+    const W = this.w, R = FELL_RADIUS, cands = [];
+    for (let y = b.j - R; y < b.j + b.size + R; y++) for (let x = b.i - R; x < b.i + b.size + R; x++) {
+      if (!W.inside(x, y)) continue;
+      const k = W.idx(x, y);
+      if (W.tree[k]) cands.push([Math.hypot(x + 0.5 - b.i - b.size / 2, y + 0.5 - b.j - b.size / 2), k]);
+    }
+    cands.sort((a, c) => a[0] - c[0]);
+    for (const [, k] of cands.slice(0, n)) { this.regrow.push([k, this.t + REGROW_MONTHS * (0.85 + Math.random() * 0.3), W.tree[k]]); W.tree[k] = 0; }
+    if (cands.length) { W.emit('trees'); this.fsDirty = true; }
+  }
+  regrowTrees() {
+    const W = this.w;
+    let changed = false;
+    this.regrow = this.regrow.filter(([k, at, kind]) => {
+      if (at > this.t) return true;
+      if (!W.road[k] && W.occ[k] < 0 && W.type[k] === T_GRASS) { W.tree[k] = kind || 1; changed = true; }
+      return false;
+    });
+    if (changed) { W.emit('trees'); this.fsDirty = true; }
   }
 
   updateSilk(b, dm) {
