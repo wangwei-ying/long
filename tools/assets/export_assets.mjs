@@ -110,7 +110,7 @@ for (const [t, d] of Object.entries(BUILDINGS)) {
 }
 for (const s of [1, 2, 3]) exportBuilding(`ruin${s}`, makeBuilding('ruin', 0, s), s);
 // ---------- 步行者（含作坊里干活的姿势） ----------
-for (const k of ['immigrant', 'cart', 'hauler', 'porter', 'peddler', 'priest', 'teller', 'scholar', 'actor', 'fireman', 'watchman', 'mason', 'caravan',
+for (const k of ['immigrant', 'cart', 'hauler', 'porter', 'peddler', 'priest', 'teller', 'scholar', 'actor', 'fireman', 'watchman', 'mason', 'caravan', 'doctor',
   'hoe', 'pick', 'weave', 'stoke', 'dig', 'carry', 'work', 'serve', 'bow']) exportWalker(k);
 // ---------- 家禽家畜 ----------
 for (const k of ['buffalo', 'pig', 'sheep', 'dog', 'donkey', 'donkeyPacked', 'hen', 'chicken', 'duck', 'goose']) exportAnimal(k);

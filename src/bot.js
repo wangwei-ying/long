@@ -44,6 +44,7 @@ export class Bot {
     this.funless = new Map();
     this.eduless = new Map();
     this.operaless = new Map();
+    this.unwell = new Map();
     this.builtStreets = new Set();
     this.steps = 0;
   }
@@ -114,11 +115,13 @@ export class Bot {
     this.housing();
     this.markets();
     this.religionAndFun();
+    this.health();
     this.fengshui();
     this.industry();
     this.manageLabor();
     this.provisions();
     this.luxury();
+    this.ironAndWine();
     this.culture();
     this.decorate();
     this.safety();
@@ -239,6 +242,40 @@ export class Bot {
         if (this.build('teahouse', ci, cj, 8, teas.length ? `${noFun.length} 户缺娱乐` : '宅院要听书')) noFun.forEach(h => this.funless.set(h.id, 0));
       }
     }
+  }
+
+  // 药圃 → 药铺：第三年起会闹疫病；府邸要郎中照看才能升大宅
+  health() {
+    const s = this.s, hs = this.houses.filter(h => h.level > 0);
+    const needed = s.year >= 3 && s.population >= 150 || hs.some(h => h.level >= 4);
+    if (!needed) return;
+    for (const h of hs) this.unwell.set(h.id, h.ill || (h.level >= 4 && !h.health) ? (this.unwell.get(h.id) || 0) + 1 : 0);
+    const ap = this.B('apothecary'), hb = this.B('herbs');
+    if (hb.length < Math.max(1, Math.ceil(ap.length / 2))) {
+      for (const [ai, aj] of [[24, 30], [24, 20], [10, 13]]) if (this.build('herbs', ai, aj, 10, ap.length ? '药铺缺草药' : '药铺要草药')) return;
+    }
+    const sick = hs.filter(h => (this.unwell.get(h.id) || 0) >= 6 || h.ill);
+    if (!ap.length || (sick.length >= 3 && ap.length < Math.ceil(hs.length / 20) + 1 && ap.every(a => a.staff > 0))) {
+      const [ci, cj] = this.centroid(ap.length ? sick : hs);
+      if (this.build('apothecary', ci, cj, 8, ap.length ? `${sick.length} 户缺郎中照看` : '防疫病，府邸要郎中')) sick.forEach(h => this.unwell.set(h.id, 0));
+    }
+  }
+
+  // 冶铁、酿酒：不是升级条件，但瓦舍有铁器、府邸有酒都多交税，商队也收
+  ironAndWine() {
+    const s = this.s;
+    if (s.stage < 3 || !this.B('lumber').length) return;
+    if (!this.street('北山路') || !this.street('山前街')) return;
+    if (!this.pace('ironwine', 1.5)) return;
+    const n = t => this.B(t).length, ok = k => this.affordJobs(k);
+    const ironT = this.pops(2) * 0.012 * 1.3 + 4, wineT = this.pops(4) * 0.03 * 1.3 + 4;
+    if (n('mine') < Math.max(1, n('smithy')) && n('mine') < 2 && ok('mine') && this.build('mine', 30, 8, 14, '冶铁坊要矿石')) return;
+    if (n('smithy') < Math.min(2, Math.ceil(ironT / 8)) && n('mine') && ok('smithy') && this.build('smithy', 34, 12, 10, `铁器目标 ${Math.round(ironT)}/月`)) return;
+    // 冶铁坊也吃木料：每座多配半个伐木场
+    if (n('smithy') && n('lumber') < 1 + Math.ceil(n('smithy') / 2) && ok('lumber')) {
+      for (const [ai, aj] of [[17, 11], [12, 35], [24, 34], [8, 12]]) if (this.build('lumber', ai, aj, 10, '冶铁坊缺木料')) return;
+    }
+    if (n('brewery') < Math.min(2, Math.ceil(wineT / 10)) && ok('brewery') && this.build('brewery', 20, 14, 12, `米酒目标 ${Math.round(wineT)}/月`)) return;
   }
 
   fengshui() {
@@ -435,6 +472,7 @@ export class Bot {
     T.silk = silk > (push ? 50 : 140) ? { mode: 'export', keep: push ? 30 : 80 } : rich4 >= 2 && s.avgStats(3).prod.silk < 8 ? { mode: 'import', keep: 40 } : { mode: 'none', keep: 60 };
     T.food = food > (push ? 500 : 900) ? { mode: 'export', keep: push ? 350 : 500 } : { mode: 'none', keep: 300 };
     // 茶、漆器、鱼肉：多了就卖；第四阶段自产不够时向商队进口补缺
+    for (const g of ['iron', 'wine', 'ore', 'herb']) { const have = s.storageStock(g); T[g] = have > 140 ? { mode: 'export', keep: 80 } : { mode: 'none', keep: 60 }; }
     for (const g of ['tea', 'lacquer', 'fish', 'meat', 'milk', 'egg', 'cloth', 'wool']) {
       const have = s.storageStock(g);
       T[g] = have > 160 ? { mode: 'export', keep: 100 }

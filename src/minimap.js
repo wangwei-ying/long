@@ -5,7 +5,7 @@ const COLOR = {
   house: ['#b39a72', '#c9a46a', '#8f969e', '#6a727c', '#5a6470', '#4d5866', '#3f5a62', '#33474f'], farm: '#c7b44a', mulberry: '#7ea04a', granary: '#8a5a32', warehouse: '#8a5a32',
   market: '#c0502e', tradepost: '#c0502e', temple: '#e0b030', teahouse: '#b84a3a', kiln: '#a0522d', silk: '#c06080', well: '#3a7fb0', firehouse: '#3a7fb0',
   repair: '#7a6a50', garden: '#3f9a5a', levee: '#9a8a6a', ruin: '#2a2420',
-  textile: '#8a7aa0', fishery: '#4a8ab0', pasture: '#a08a5a', meadow: '#8aa848', pigsty: '#7a6050', coop: '#c0a060', teagarden: '#5f8a3a', grove: '#6a5a3a', lacquer: '#8e2a1e', academy: '#d8c070', opera: '#c83a2a',
+  textile: '#8a7aa0', fishery: '#4a8ab0', pasture: '#a08a5a', meadow: '#8aa848', pigsty: '#7a6050', coop: '#c0a060', teagarden: '#5f8a3a', grove: '#6a5a3a', lacquer: '#8e2a1e', mine: '#5a5560', smithy: '#3e3a40', brewery: '#b07a4a', herbs: '#7aa060', apothecary: '#5f9a80', academy: '#d8c070', opera: '#c83a2a',
   pond: '#3f9a8a', bamboo: '#4f9a4a', rockery: '#9a9a8a', lions: '#b0aca0', archway: '#c0b090', pagoda: '#e0a040',
 };
 

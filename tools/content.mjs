@@ -91,7 +91,7 @@ const findSpot = (w, kind, pred = () => true) => {
   const { w, s } = fresh();
   run(s, 1);
   const h = B(w, 'house')[0];
-  Object.assign(h, { level: 5, pop: 30, food: 100, pottery: 10, silk: 10, tea: 0, lacquer: 0, fish: 0, meat: 0, hasWater: true, faith: true, fun: true, edu: false, opera: false, fs: 6 });
+  Object.assign(h, { level: 5, pop: 30, food: 100, pottery: 10, silk: 10, tea: 0, lacquer: 0, fish: 0, meat: 0, hasWater: true, faith: true, fun: true, health: true, edu: false, opera: false, fs: 6 });
   check(s.houseEval(h)[0] === 5, '缺茶、漆器、教化、副食时停在大宅');
   check(s.houseEval(h)[1].some(t => /茶叶/.test(t)) && s.houseEval(h)[1].some(t => /书院/.test(t)), '「升级所需」写明缺茶叶、缺书院');
   Object.assign(h, { tea: 5, lacquer: 5, edu: true, fish: 5 });
@@ -200,7 +200,10 @@ const findSpot = (w, kind, pred = () => true) => {
   // 农田：升级多招人，长得更快
   const farm = B(w, 'farm')[0];
   farm.growth = 0; staffUp(); run(s, 0.3); const slow = farm.growth;
-  wh.goods.wood = 100; s.upgrade(farm); s.upgrade(farm);
+  wh.goods.wood = 100; s.upgrade(farm);
+  const noIron = s.upgrade(farm);
+  check(!!noIron && /铁器/.test(noIron) && farm.lvl === 2, `升 3 级缺铁器时不能升（${noIron}）`);
+  wh.goods.iron = 20; s.upgrade(farm);
   farm.growth = 0; staffUp(); run(s, 0.3); const fast = farm.growth;
   check(farm.lvl === 3 && fast > slow * 1.4, `农田升到 3 级、多招人后长得更快（${slow.toFixed(2)} → ${fast.toFixed(2)}）`);
 }
@@ -278,11 +281,118 @@ const findSpot = (w, kind, pred = () => true) => {
   check(s.stockOf('cloth') > 0 || s.history.some(x => x.prod.cloth > 0), `纺织坊织出了毛布（全城 ${s.stockOf('cloth')}）`);
   const h = B(w, 'house').find(x => x.level >= 1);
   for (const o of B(w, 'house')) if (o !== h) { o.pop = 0; o.level = 1; }
-  Object.assign(h, { level: 4, pop: 20, food: 100, cloth: 0, fish: 0, meat: 0, milk: 0, egg: 0 });
+  Object.assign(h, { level: 4, pop: 20, food: 100, cloth: 0, iron: 0, wine: 0, fish: 0, meat: 0, milk: 0, egg: 0 });
   s.monthTick(); const t0 = s.last.tax;
-  Object.assign(h, { level: 4, pop: 20, food: 100, cloth: 10 });
+  Object.assign(h, { level: 4, pop: 20, food: 100, cloth: 10, iron: 0, wine: 0 });
   s.monthTick(); const t1 = s.last.tax;
   check(t1 === Math.round(20 * HOUSE_LEVELS[4].tax * 1.1) && t0 === Math.round(20 * HOUSE_LEVELS[4].tax), `府邸有毛布：赋税 ${t0} → ${t1}`);
+}
+
+// 13. 冶铁：铁矿只能建在山脚；矿石送冶铁坊，加木料打成铁器；瓦舍有铁器多交税
+{
+  const { w, s } = fresh();
+  run(s, 1);
+  const staffUp = () => { for (const h of B(w, 'house')) { h.level = Math.max(h.level, 2); h.pop = 12; h.food = 50; } };
+  const near = (k) => findSpot(w, k, (i, j) => w.roadsNear({ i, j, size: BUILDINGS[k].size }).some(q => w.reach[q]));
+  const r = w.canPlace('mine', 20, 30);
+  check(!r.ok && /山脚/.test(r.reason), `远离山的地方不能开矿（${r.reason}）`);
+  let mp = near('mine');
+  if (!mp) {
+    // 起步村在河谷，山在北边：修一条路上山
+    const road = []; for (let j = 8; j <= 20; j++) road.push([14, j]); for (let i = 15; i <= 32; i++) road.push([i, 8]);
+    s.apply('road', road); mp = near('mine');
+  }
+  check(!!mp, '山脚下能找到开矿的地方');
+  s.apply('mine', [mp]);
+  s.apply('smithy', [near('smithy')]);
+  s.apply('warehouse', [near('warehouse')]);
+  const mi = B(w, 'mine')[0], sm = B(w, 'smithy')[0], wh = B(w, 'warehouse')[0];
+  check(!!mi && !!sm, '建成铁矿与冶铁坊');
+  wh.goods.wood = 60;
+  mi.growth = 1;
+  let ore = false;
+  for (let k = 0; k < 80 && !ore; k++) { staffUp(); run(s, 0.1); ore = sm.ore > 0; }
+  if (!ore) console.log('  铁矿：', mi.status, mi.staff, w.isConnected(mi), '冶铁坊：', sm.status);
+  check(ore, `铁矿的矿石送进了冶铁坊（${Math.floor(sm.ore)}）`);
+  sm.ore = 60;
+  let iron = false;
+  for (let k = 0; k < 80 && !iron; k++) { staffUp(); run(s, 0.1); iron = s.stockOf('iron') > 0 || s.history.some(x => x.prod.iron > 0); }
+  check(iron && sm.wood + s.history.reduce((a, x) => a + x.cons.wood, 0) + s.cur.cons.wood > 0, `运工取来木料，打出了铁器（全城 ${s.stockOf('iron')}）`);
+  s.setWorkers(mi, 0); mi.growth = 0; sm.ore = 0; sm.wood = 30;
+  for (let k = 0; k < 5; k++) { staffUp(); run(s, 0.1); }
+  check(sm.icon === '断料' && /矿石/.test(sm.status), `没矿石就断料：${sm.status}`);
+  const h = B(w, 'house').find(x => x.level >= 1);
+  for (const o of B(w, 'house')) if (o !== h) { o.pop = 0; o.level = 1; }
+  Object.assign(h, { level: 4, pop: 28, food: 100, iron: 0, wine: 0, cloth: 0, fish: 0, meat: 0, milk: 0, egg: 0 });
+  s.monthTick(); const t0 = s.last.tax;
+  Object.assign(h, { level: 4, pop: 28, food: 100, iron: 5 });
+  s.monthTick(); const t1 = s.last.tax;
+  check(t1 > t0, `家里有铁器：赋税 ${t0} → ${t1}`);
+}
+
+// 14. 酒坊：运工去粮仓拉粮，酿成米酒送货栈
+{
+  const { w, s } = fresh();
+  run(s, 1);
+  const staffUp = () => { for (const h of B(w, 'house')) { h.level = Math.max(h.level, 2); h.pop = 12; h.food = 50; } };
+  const near = (k) => findSpot(w, k, (i, j) => w.roadsNear({ i, j, size: BUILDINGS[k].size }).some(q => w.reach[q]));
+  s.apply('brewery', [near('brewery')]);
+  s.apply('warehouse', [near('warehouse')]);
+  const br = B(w, 'brewery')[0];
+  for (const g of B(w, 'granary')) g.food = 600;
+  let grain = false;
+  for (let k = 0; k < 60 && !grain; k++) { staffUp(); run(s, 0.1); grain = br.grain > 0; }
+  check(grain, `酒坊派运工从粮仓拉回粮食（${Math.floor(br.grain)}）`);
+  let wine = false;
+  for (let k = 0; k < 120 && !wine; k++) { staffUp(); for (const g of B(w, 'granary')) g.food = 600; run(s, 0.1); wine = s.stockOf('wine') > 0 || s.history.some(x => x.prod.wine > 0); }
+  check(wine, `酿出了米酒（全城 ${s.stockOf('wine')}）`);
+}
+
+// 15. 疫病与药铺：人烟稠密会闹疫病、折损人口、传给邻居；郎中用草药出诊，治好病人；大宅要郎中照看
+{
+  const { w, s } = fresh();
+  run(s, 1);
+  const hs = B(w, 'house').filter(x => x.level >= 1);
+  for (const h of hs) { h.pop = 12; h.level = 2; }
+  s.t = 12 * 2 + 0.5;  // 第三年
+  const h = hs[0];
+  h.sick = 99.9;
+  run(s, 0.2);
+  check(h.ill && h.icon === '病', '疫病隐患满了，这户人家染病');
+  const p0 = h.pop;
+  run(s, 1);
+  check(h.pop < p0, `染病一个月折损人口 ${p0} → ${h.pop}`);
+  const before = s.record.plagues;
+  h.ill = true; h.illT = 0;
+  for (let k = 0; k < 40 && s.record.plagues === before; k++) { h.ill = true; h.illT = 0; run(s, 0.1); }
+  check(s.record.plagues > before, `疫病传给了邻居（累计 ${s.record.plagues} 户）`);
+  // 药铺：没草药出不了门
+  const staffUp = () => { for (const x of B(w, 'house')) { x.level = Math.max(x.level, 2); x.pop = 12; x.food = 50; } };
+  const near = (k) => findSpot(w, k, (i, j) => w.roadsNear({ i, j, size: BUILDINGS[k].size }).some(q => w.reach[q]));
+  s.apply('apothecary', [near('apothecary')]);
+  const ap = B(w, 'apothecary')[0];
+  staffUp(); run(s, 0.2);
+  check(ap.icon === '断料' && /草药/.test(ap.status) && !s.walkers.some(x => x.kind === 'doctor'), `药铺没草药：${ap.status}`);
+  s.apply('herbs', [near('herbs')]);
+  const hb = B(w, 'herbs')[0];
+  hb.growth = 1;
+  let got = false;
+  for (let k = 0; k < 80 && !got; k++) { staffUp(); run(s, 0.1); got = ap.herb > 0 || s.walkers.some(x => x.kind === 'doctor'); }
+  check(got, `药圃的草药送进了药铺（${Math.floor(ap.herb)}）`);
+  for (const x of B(w, 'house')) { x.ill = true; x.illT = 0; x.sick = 100; }
+  ap.herb = 60;
+  let cured = false;
+  for (let k = 0; k < 120 && !cured; k++) { staffUp(); for (const x of B(w, 'house')) if (x.ill) x.illT = 0; run(s, 0.1); cured = s.record.cured > 0; }
+  check(cured && s.walkers.some(x => x.kind === 'doctor') || s.record.cured > 0, `郎中出诊治好了 ${s.record.cured} 户`);
+  const herbUsed = s.cur.cons.herb + s.history.reduce((a, x) => a + x.cons.herb, 0);
+  check(herbUsed > 0, `出诊用掉了草药 ${herbUsed} 份`);
+  const c = B(w, 'house').find(x => x.healthUntil > s.t);
+  check(!!c, '郎中看过的人家有一段时间受照看');
+  Object.assign(c, { level: 4, pop: 20, food: 100, silk: 5, pottery: 5, hasWater: true, faith: true, fun: true, fs: 6, healthUntil: -1 });
+  c.health = false;
+  check(s.houseEval(c)[0] === 4 && s.houseEval(c)[1].some(t => /郎中/.test(t)), '府邸没有郎中照看升不了大宅');
+  c.health = true;
+  check(s.houseEval(c)[0] >= 5, '有郎中照看可升大宅');
 }
 
 console.log(`\n${pass} 项通过，${fail} 项未通过`);

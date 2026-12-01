@@ -25,7 +25,7 @@ let result = null;
 sim.on('stage', st => note(`★ 阶段完成：${st.title}（${st.done}）`));
 sim.on('victory', sum => { result = { ok: true, ...sum }; note('★★ 通关：' + STAGES[STAGES.length - 1].done); });
 sim.on('defeat', sum => { result = { ok: false, ...sum }; note('✗ 失败：' + sum.reason); });
-const KEEP = /起火|扑灭|烧成|倒塌|冲毁|汛期|洪水|河水上涨|商队成交|商队来了|亏空|升为府邸|升为大宅|目标达成/;
+const KEEP = /疫病|起火|扑灭|烧成|倒塌|冲毁|汛期|洪水|河水上涨|商队成交|商队来了|亏空|升为府邸|升为大宅|目标达成/;
 sim.on('msg', m => { if (KEEP.test(m.text)) note(m.text); });
 
 const DT = 0.1;                 // 每步 0.1 游戏秒
@@ -56,7 +56,9 @@ console.log(`日期 ${sim.dateText()}  用时 ${((sim.t - 2) / 12).toFixed(1)} �
 console.log(`民居：${HOUSE_LEVELS.slice(1).map((L, i) => `${L.name} ${sim.countHouses(i + 1) - sim.countHouses(i + 2)}`).join('、')}`);
 console.log(`火灾 ${r.fires} 起，扑灭 ${r.firesOut}，烧毁 ${r.burnt}；倒塌 ${r.collapses}；汛期 ${r.floods} 次，受淹 ${r.floodHits} 座；商队成交 ${r.trades} 次（收入 ${r.tradeIncome}，支出 ${r.tradeCost}）`);
 if (!result?.ok && sim.stage < STAGES.length) console.log(`卡在「${STAGES[sim.stage].title}」：` + STAGES[sim.stage].goals.map(g => `${g.text} ${sim.goalsDone.has(g.id) ? '✓' : '✗ ' + g.progress(sim)}`).join('；'));
-console.log(`商栈 ${[...world.buildings.values()].filter(b => b.type === 'tradepost').map(b => `${b.i},${b.j} 在岗${b.staff}/${b.need} ${b.status}`).join(' | ') || '无'}；商队设定 ${JSON.stringify(sim.trade)}；货栈 陶${sim.storageStock('pottery')} 丝${sim.storageStock('silk')} 粮${Math.round(sim.storageStock('food'))}`);
-console.log(`丝坊 ${[...world.buildings.values()].filter(b => b.type === "silk" || b.type === "mulberry" || b.type === "warehouse").map(b => `${b.type}@${b.i},${b.j} ${b.staff}/${b.need} ${b.status} ${b.icon || ""}`).join(" | ")}`);
+const cnt = t => [...world.buildings.values()].filter(b => b.type === t).length;
+console.log(`疫病 ${r.plagues} 户，病故 ${r.plagueDeaths} 人，郎中治好 ${r.cured} 户；药铺 ${cnt('apothecary')} 药圃 ${cnt('herbs')} 铁矿 ${cnt('mine')} 冶铁坊 ${cnt('smithy')} 酒坊 ${cnt('brewery')}；铁器月产 ${Math.round(sim.avgStats(6).prod.iron)} 米酒月产 ${Math.round(sim.avgStats(6).prod.wine)}`);
+if (process.argv.includes('--detail')) console.log(`商栈 ${[...world.buildings.values()].filter(b => b.type === 'tradepost').map(b => `${b.i},${b.j} 在岗${b.staff}/${b.need} ${b.status}`).join(' | ') || '无'}；商队设定 ${JSON.stringify(sim.trade)}；货栈 陶${sim.storageStock('pottery')} 丝${sim.storageStock('silk')} 粮${Math.round(sim.storageStock('food'))}`);
+if (process.argv.includes('--detail')) console.log(`丝坊 ${[...world.buildings.values()].filter(b => b.type === "silk" || b.type === "mulberry" || b.type === "warehouse").map(b => `${b.type}@${b.i},${b.j} ${b.staff}/${b.need} ${b.status} ${b.icon || ""}`).join(" | ")}`);
 console.log(`自动玩家操作 ${botLog.length} 次，模拟耗时 ${secs} 秒`);
 process.exitCode = result && result.ok ? 0 : 1;
