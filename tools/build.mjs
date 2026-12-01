@@ -3,6 +3,9 @@ import { build } from 'esbuild';
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { execFileSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { gzipSync } from 'node:zlib';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -19,7 +22,14 @@ function assetScript() {
   const map = {}, dir = join(root, 'assets');
   if (!existsSync(join(dir, 'manifest.json'))) return '';
   map['manifest.json'] = 'data:application/json;base64,' + readFileSync(join(dir, 'manifest.json')).toString('base64');
-  for (const f of readdirSync(join(dir, 'models')).filter(f => f.endsWith('.glb'))) map[`models/${f}`] = 'data:model/gltf-binary;base64,' + readFileSync(join(dir, 'models', f)).toString('base64');
+  // 单页版的模型去掉 meshopt 压缩：解压要用 WebAssembly，而预览页这类严格的内容安全策略不许运行 wasm
+  const gltfpack = join(root, 'node_modules', '.bin', 'gltfpack'), tmp = join(tmpdir(), 'jiangshan-plain');
+  mkdirSync(tmp, { recursive: true });
+  for (const f of readdirSync(join(dir, 'models')).filter(f => f.endsWith('.glb'))) {
+    const out = join(tmp, f);
+    execFileSync(gltfpack, ['-i', join(dir, 'models', f), '-o', out, '-kn', '-km'], { stdio: 'pipe' });
+    map[`models/${f}`] = 'data:application/gzip;base64,' + gzipSync(readFileSync(out), { level: 9 }).toString('base64');   // 浏览器自带 gzip 解压
+  }
   return `<script>window.__ASSETS = ${JSON.stringify(map)};</script>\n`;
 }
 const html = readFileSync(join(root, 'index.html'), 'utf8');

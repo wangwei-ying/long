@@ -3,7 +3,6 @@
 // 这里只做：加载、克隆模板、按清单挂上会动的部分（货堆开关、动物、叶团和炊烟的着色器面片、粟苗实例）
 import * as THREE from 'three';
 import { GLTFLoader } from '../vendor/addons/loaders/GLTFLoader.js';
-import { MeshoptDecoder } from '../vendor/addons/meshopt_decoder.module.js';
 import { applyDetail } from './materials.js';
 import { spriteMesh } from './trees.js';
 
@@ -22,8 +21,20 @@ const sources = rel => {
   const inline = typeof window !== 'undefined' && window.__ASSETS?.[rel];
   return inline ? [inline] : [`assets/${rel}`, ...MIRRORS.map(m => `${m}assets/${rel}`)];
 };
+// 单页版内嵌的资源直接解码，不用 fetch（预览页的内容安全策略不许页面发请求）
+async function inlineBytes(rel) {
+  const d = typeof window !== 'undefined' && window.__ASSETS?.[rel];
+  if (!d) return null;
+  const bin = atob(d.slice(d.indexOf(',') + 1)), u = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  if (!d.startsWith('data:application/gzip')) return u.buffer;
+  // 用浏览器自带的 gzip 解压（Response 只是读流，不发请求）
+  return new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+}
 // 每个地址最多试两次，每次 40 秒超时
 async function fetchAsset(rel, as = 'arrayBuffer') {
+  const inline = await inlineBytes(rel);
+  if (inline) return as === 'json' ? JSON.parse(new TextDecoder().decode(inline)) : inline;
   let last = null;
   for (const url of sources(rel)) for (let k = 0; k < 2; k++) {
     const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 40000);
@@ -41,7 +52,8 @@ export async function loadAssets(onProgress = () => {}) {
   const t0 = performance.now();
   manifest = await fetchAsset('manifest.json', 'json');
   const loader = new GLTFLoader();
-  loader.setMeshoptDecoder(MeshoptDecoder);
+  // 单页版内嵌的模型没有 meshopt 压缩，就不加载解压器（它要用 WebAssembly，严格的安全策略下会报错）
+  if (!window.__ASSETS) loader.setMeshoptDecoder((await import('../vendor/addons/meshopt_decoder.module.js')).MeshoptDecoder);
   const names = Object.keys(manifest.assets);
   let done = 0, next = 0;
   // 同时最多下 6 个，免得网络不好时一下子全挤爆

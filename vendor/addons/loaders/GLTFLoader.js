@@ -1488,6 +1488,16 @@ class GLTFTextureWebPExtension {
 
 		if ( ! this.isSupported ) {
 
+			// 江山筑城：能用 createImageBitmap 就直接解码一张小 WebP 来判断（不依赖 data: 图片地址）
+			if ( typeof createImageBitmap === 'function' ) {
+
+				const bin = atob( 'UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA' ), bytes = new Uint8Array( bin.length );
+				for ( let i = 0; i < bin.length; i ++ ) bytes[ i ] = bin.charCodeAt( i );
+				this.isSupported = createImageBitmap( new Blob( [ bytes ], { type: 'image/webp' } ) ).then( () => true, () => false );
+				return this.isSupported;
+
+			}
+
 			this.isSupported = new Promise( function ( resolve ) {
 
 				const image = new Image();
@@ -3262,6 +3272,29 @@ class GLTFParser {
 		}
 
 		const sourceDef = json.images[ sourceIndex ];
+
+		// 江山筑城：内嵌在 glb 里的贴图直接从内存解码（不经过 blob 地址和 fetch），
+		// 这样在内容安全策略严格、不许页面发请求的地方（比如预览页）也能加载
+		if ( sourceDef.bufferView !== undefined && typeof createImageBitmap === 'function' ) {
+
+			const direct = parser.getDependency( 'bufferView', sourceDef.bufferView ).then( function ( bufferView ) {
+
+				return createImageBitmap( new Blob( [ bufferView ], { type: sourceDef.mimeType } ), { premultiplyAlpha: 'none' } );
+
+			} ).then( function ( imageBitmap ) {
+
+				const texture = new Texture( imageBitmap );
+				texture.needsUpdate = true;
+				assignExtrasToUserData( texture, sourceDef );
+				texture.userData.mimeType = sourceDef.mimeType;
+				return texture;
+
+			} );
+
+			this.sourceCache[ sourceIndex ] = direct;
+			return direct;
+
+		}
 
 		const URL = self.URL || self.webkitURL;
 
