@@ -127,7 +127,7 @@ export class Renderer {
     const W = this.world;
     if (this.mapProps) { this.scene.remove(this.mapProps); this.mapProps.traverse(o => { if (o.isInstancedMesh) o.dispose(); }); }
     this.mapProps = new THREE.Group();
-    const bridges = [], rocks = [[], []];
+    const bridges = [], rocks = [[], []], blocks = [];
     const m4 = (x, y, z, ry, s = 1) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry), new THREE.Vector3(s, s, s));
     for (let k = 0; k < N * N; k++) {
       const i = k % N, j = (k / N) | 0, x = i + 0.5 - N / 2, z = j + 0.5 - N / 2;
@@ -137,12 +137,17 @@ export class Renderer {
         const ns = (W.inside(i, j - 1) && W.road[k - N]) || (W.inside(i, j + 1) && W.road[k + N]);
         bridges.push(m4(x, 0, z, ew || !ns ? 0 : Math.PI / 2));
       }
+      if (W.block[k]) {
+        const ew = (W.inside(i - 1, j) && W.road[k - 1]) || (W.inside(i + 1, j) && W.road[k + 1]);
+        blocks.push(m4(x, Math.max(0, W.heightAt(i + 0.5, j + 0.5)), z, ew ? Math.PI / 2 : 0));
+      }
       if (W.ore[k] && W.occ[k] < 0 && !W.road[k]) {
         const h = W.hash(i, j, 9);
         rocks[h < 0.5 ? 0 : 1].push(m4(x + (h - 0.5) * 0.3, Math.max(0, W.heightAt(i + 0.5, j + 0.5)), z, h * 6.28, 0.85 + h * 0.4));
       }
     }
     this.mapProps.add(this.instancedProp('bridge', bridges));
+    this.mapProps.add(this.instancedProp('roadblock', blocks));
     this.mapProps.add(this.instancedProp('ore_rocks0', rocks[0]));
     this.mapProps.add(this.instancedProp('ore_rocks1', rocks[1]));
     this.scene.add(this.mapProps);
@@ -196,7 +201,7 @@ export class Renderer {
   updateTiles() {
     const W = this.world, d = this.tileData;
     for (let k = 0; k < N * N; k++) {
-      d[k * 4] = W.road[k] ? 255 : 0;
+      d[k * 4] = W.road[k] === 2 ? 255 : W.road[k] ? 200 : 0;   // 石板路 255，土路 200
       d[k * 4 + 1] = 0;
       d[k * 4 + 2] = W.water[k] === 2 ? 255 : W.water[k] === 1 ? 130 : 0;
       d[k * 4 + 3] = Math.round(Math.min(1, Math.max(0, (W.fengshui[k] + 4) / 12)) * 255);
@@ -294,11 +299,17 @@ ${BRUSH_GLSL}`)
   float furrow = 0.5 + 0.5 * sin(tp.x * 3.14159 * 6.0);
   col = mix(col, mix(vec3(0.24, 0.15, 0.08), vec3(0.36, 0.25, 0.13), furrow) * (0.9 + 0.2 * n2), soil);
   // 道路：线性插值的道路遮罩 + 卵石纹理
-  float road = smoothstep(0.5, 0.62, T.r);
-  float edge = smoothstep(0.36, 0.5, T.r) * (1.0 - road);
+  // 土路格子存 0.78、石板路存 1.0：按土路的一半（0.39）定路边，路宽和以前一样
+  float road = smoothstep(0.39, 0.49, T.r);
+  float edge = smoothstep(0.28, 0.39, T.r) * (1.0 - road);
   vec2 cb = fract(tp * vec2(3.0, 3.0) + vec2(floor(tp.y * 3.0) * 0.5, 0.0));
   float stone = smoothstep(0.0, 0.14, min(min(cb.x, 1.0 - cb.x), min(cb.y, 1.0 - cb.y)));
   vec3 roadC = mix(vec3(0.46, 0.38, 0.26), vec3(0.56, 0.48, 0.34), n2) * (0.82 + 0.18 * stone);
+  // 石板路：青灰色长条石板，缝更整齐
+  float paved = smoothstep(0.86, 0.97, T.r);
+  vec2 sb = fract(tp * vec2(2.0, 4.0) + vec2(floor(tp.y * 4.0) * 0.5, 0.0));
+  float slab = smoothstep(0.0, 0.08, min(min(sb.x, 1.0 - sb.x), min(sb.y, 1.0 - sb.y)));
+  roadC = mix(roadC, mix(vec3(0.52, 0.53, 0.5), vec3(0.62, 0.62, 0.58), n2) * (0.78 + 0.22 * slab), paved);
   col = mix(col, roadC, road);
   col *= 1.0 - edge * 0.3;
   // 叠加图层：水源 / 风水
@@ -813,7 +824,7 @@ ${BRUSH_GLSL}`)
   render(dt, rig) {
     this.frameDt = dt;
     this.time += dt;
-    if (this.dayCycle) this.dayTime = (this.dayTime + dt * this.sim.speed / DAY_SECONDS) % 1;
+    if (this.dayCycle) this.dayTime = this.sim.dayTime;   // 昼夜跟着模拟里的作息走
     this.tu.uTime.value = this.time;
     FU.uTime.value = this.time;
     this.wu.uTime.value = this.time;
@@ -866,7 +877,7 @@ ${BRUSH_GLSL}`)
     const c = (v, per) => Math.ceil(Math.max(0, v - 0.01) / per);
     switch (b.type) {
       case 'granary': return { food: c(b.food, 100), fish: c(b.fish, 15), meat: c(b.meat, 20), milk: c(b.milk, 15), egg: c(b.egg, 20) };
-      case 'warehouse': return { pottery: c(b.goods.pottery, 25), silk: c(b.goods.silk, 25), tea: c(b.goods.tea, 15), lacquer: c(b.goods.lacquer, 10), wood: c(b.goods.wood || 0, 20), cloth: c(b.goods.cloth || 0, 10), iron: c(b.goods.iron || 0, 10), wine: c(b.goods.wine || 0, 12), stone: c(b.goods.stone || 0, 20) };
+      case 'warehouse': return { pottery: c(b.goods.pottery, 25), silk: c(b.goods.silk, 25), tea: c(b.goods.tea, 15), lacquer: c(b.goods.lacquer, 10), wood: c(b.goods.wood || 0, 20), cloth: c(b.goods.cloth || 0, 10), iron: c(b.goods.iron || 0, 10), wine: c(b.goods.wine || 0, 12), stone: c(b.goods.stone || 0, 20), tools: c(b.goods.tools || 0, 10) };
       case 'mine': return { ore: b.growth >= 1 ? 99 : Math.floor(b.growth * 6) };
       case 'quarry': return { stone: b.growth >= 1 ? 99 : Math.floor(b.growth * 6) };
       case 'dock': { const n = Object.values(b.out).reduce((a, v) => a + v, 0); return { pottery: c(n, 25), silk: c(n - 100, 25) }; }
@@ -884,7 +895,9 @@ ${BRUSH_GLSL}`)
       case 'teagarden': return { tea: b.growth >= 1 ? 99 : Math.floor(b.growth * 4) };
       case 'grove': return { sap: b.growth >= 1 ? 99 : Math.floor(b.growth * 4) };
       case 'lacquer': return { sap: c(b.sap, 30), lacquer: c(b.out, 7), wood: c(b.wood, 8) };
-      case 'market': return { food: c(b.stock.food, 50), pottery: c(b.stock.pottery, 15), silk: c(b.stock.silk, 15) };
+      case 'market': { const o = {}; for (const g in b.stock) o[g] = c(b.stock[g], g === 'food' ? 60 : 10); return o; }
+      case 'toolsmith': return { tools: c(b.out, 4), iron: c(b.iron, 6), wood: c(b.wood, 6) };
+      case 'stable': return { hay: c(b.feed, 15) };
       case 'kiln': return { pottery: c(b.out, 10) };
       case 'silk': return { cocoon: c(b.cocoon, 30), silk: c(b.out, 7) };
       case 'farm': case 'mulberry': return { harvest: b.growth >= 1 ? 99 : 0 };
@@ -1008,7 +1021,7 @@ ${BRUSH_GLSL}`)
     if (ud.activeOnly) for (const o of ud.activeOnly) o.visible = !!b.active;
     if (ud.workers && ud.workers.length) {
       // 远景不画工人（看不清，省绘制）
-      const n = !this.nearView ? 0 : b.staff > 0 ? Math.max(1, Math.round((b.staff / b.need) * ud.workers.length)) : 0;
+      const n = !this.nearView || b.resting ? 0 : b.staff > 0 ? Math.max(1, Math.round((b.staff / b.need) * ud.workers.length)) : 0;
       const moving = !!b.active && this.sim.speed > 0;
       ud.workers.forEach((w, i) => {
         w.visible = i < n;
@@ -1058,7 +1071,7 @@ ${BRUSH_GLSL}`)
       let g = this.walkerMeshes.get(wk.id);
       if (!g) {
         if (wk.kind === 'boat') { g = new THREE.Group(); const inner = makeProp('boat'); g.add(inner); g.userData.inner = inner; }
-        else g = makeWalker(wk.kind);
+        else g = makeWalker(wk.horse ? `${wk.kind}Horse` : wk.kind);   // 马够了，推车运工换马车
         this.scene.add(g); this.walkerMeshes.set(wk.id, g);
       }
       const p = this.sim.walkerPose(wk);

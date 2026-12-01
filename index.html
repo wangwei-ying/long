@@ -196,6 +196,29 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
 #info .ctl .mini { padding: 2px 10px; font-size: 14px; line-height: 1.1; }
 #info .ctl .mini.up { margin-left: auto; font-size: 12px; background: var(--indigo); color: var(--gold-hi); }
 #info .ctl .mini.up:hover { background: #33476a; }
+#advisor { position: absolute; left: max(22px, env(safe-area-inset-left, 0px)); bottom: calc(var(--dock-h, 120px) + 14px); width: 318px; padding: 14px 18px 12px; z-index: 3; }
+#advisor h2 { display: flex; align-items: center; gap: 9px; margin: 0 0 6px; font: 19px/1.25 var(--font-plaque); letter-spacing: .06em; color: var(--indigo); }
+#advisor h2::before { content: ""; flex: none; width: 8px; height: 8px; background: var(--gold); transform: rotate(45deg); }
+#adv-text { margin: 0; font-size: 13px; line-height: 1.7; white-space: pre-line; color: var(--ink); }
+#info .invgrid { display: flex; flex-wrap: wrap; gap: 4px; padding: 7px 0 4px; border-top: 1px dotted var(--line); }
+#info .invgrid .ilabel { width: 100%; font-size: 12px; color: var(--muted); }
+#info .inv { display: grid; grid-template-columns: auto auto; column-gap: 5px; align-items: baseline; padding: 3px 7px; font-size: 12px; background: rgba(58, 113, 85, .07); box-shadow: inset 2px 0 0 var(--jade); }
+#info .inv b { font-weight: 600; }
+#info .inv small { grid-column: 1 / -1; color: var(--muted); font-size: 11px; }
+#info .inv.warn { background: rgba(196, 150, 40, .1); box-shadow: inset 2px 0 0 var(--gold); }
+#info .inv.opt { background: rgba(120, 110, 90, .07); box-shadow: inset 2px 0 0 var(--line); color: var(--muted); }
+#info .inv.bad { background: rgba(168, 52, 31, .08); box-shadow: inset 2px 0 0 var(--cinnabar); }
+#info .store { padding: 6px 0 2px; border-top: 1px dotted var(--line); font-size: 12.5px; }
+#info .store .shead span { font-weight: 600; }
+#info .store .shead small { display: block; margin: 2px 0 5px; color: var(--muted); font-size: 11px; line-height: 1.45; }
+#info .srow { display: flex; align-items: center; gap: 3px; padding: 2px 0; }
+#info .srow b { width: 3em; flex: none; font-weight: 500; font-size: 12px; }
+#info .srow .sq { width: 2.4em; flex: none; text-align: right; margin-right: 4px; color: var(--muted); font-variant-numeric: tabular-nums; }
+#info .srow .mini, #info .ctl .mini { white-space: nowrap; flex: none; }
+#info .srow .mini { padding: 1px 5px; font-size: 11.5px; }
+#info .srow .mini[aria-pressed="true"] { background: var(--indigo); color: var(--gold-hi); }
+#info .srow .scap { width: 2.4em; flex: none; text-align: center; font-variant-numeric: tabular-nums; }
+#info .ctl .mini[aria-pressed="true"] { background: var(--indigo); color: var(--gold-hi); }
 .ctl-note { margin: 2px 0 4px; font-size: 11.5px; color: var(--muted); line-height: 1.5; }
 .side p, .side .note { margin: 6px 0; font-size: 12px; color: var(--muted); }
 
@@ -440,6 +463,16 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
     <p id="goal-deadline" class="goal-deadline"></p>
   </aside>
 
+  <aside id="advisor" class="panel" hidden>
+    <p class="tut-step">顾问进言</p>
+    <h2 id="adv-title"></h2>
+    <p id="adv-text"></p>
+    <div class="tut-btns">
+      <button class="mini" id="adv-mute">不再进言</button>
+      <button class="mini" id="adv-look" hidden>去看看</button>
+      <button class="mini tut-next" id="adv-ok">知道了</button>
+    </div>
+  </aside>
   <aside id="tut" class="panel" hidden>
     <p id="tut-step" class="tut-step"></p>
     <h2 id="tut-title"></h2>
@@ -610,6 +643,11 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
         <div class="chain" style="margin-top:6px"><b>铁矿</b>（建在铁矿脉上：地面发红、散着矿石；北山脚一小片，河东、南边有大片）矿石 →<b>冶铁坊</b>（另要木料烧炭）铁器 →<b>货栈</b>→<b>集市</b>→ 瓦舍以上（有铁器赋税 +10%）；建筑升 3 级要铁器</div>
         <div class="chain" style="margin-top:6px"><b>粮仓</b> 粮 → 运工 →<b>酒坊</b> 米酒 →<b>货栈</b>→<b>集市</b>→ 府邸以上（有酒赋税 +10%）</div>
         <div class="chain" style="margin-top:6px"><b>药圃</b> 草药 →<b>药铺</b> 郎中出诊（每趟 2 份草药）→ 民居：清疫病隐患、治病；大宅要有郎中照看</div>
+        <p><b>仓库存放</b>：点开粮仓或货栈，「存放设置」里每样货可选「收」「不收」「调入」，还能设上限。「不收」：推车不再往这里送；「调入」：派运工去别的同类仓库把这样货拉过来（离集市近的仓库调入，挑夫跑得近）；上限：这样货最多存多少。</p>
+        <p><b>作息</b>：卯时开工、酉时收工。夜里田地作坊歇工，祭司货郎说书人回家，只有更夫和郎中照常上街；白天干得快些，一天下来产出不变。要赶工的作坊在详情里改成「昼夜两班」：产出 +35%，工钱 +60%，火险 +30%。</p>
+        <p><b>道路</b>：「路政」里的「石板路」沿已有的土路拖动铺设（每格 6 文 + 石料 1），走得快三成半，不扣风水。「路障」放在路口，巡游的祭司、货郎、说书人、塾师、戏班走到这里掉头，送货、救火、移民照常通过，用来把巡游的人留在该去的街区。</p>
+        <div class="chain" style="margin-top:6px"><b>冶铁坊</b> 铁器 + <b>伐木场</b> 木料 →<b>铁匠铺</b> 工具 →<b>货栈</b>：工具够用，农田作坊矿场产出 +20%，每月按做工人数磨损</div>
+        <div class="chain" style="margin-top:6px"><b>草场</b> 草料 →<b>马场</b>：全城够 6 匹马，推车运工换成马车，快四成；马养满了卖给官府</div>
         <p><b>大工程</b>：鼓楼（3×3）、文庙（4×4），全城各一座，在「工程」分类里。分三期营造，每期要的石料、木料、铁器（文庙最后一期还要漆器）由运工从货栈运来，三路同时跑；料齐了工匠才动工，工匠越多越快。在建期间货栈先替它留着料，集市挑夫只拿多出来的；缺哪种料，出这种料的作坊优先分到工人。鼓楼落成：周边风水大增，十格内火险涨得慢一半；文庙落成：周边风水大增，十格内的人家不用塾师上门也有教化。第五阶段「千秋之志」要建成其中一座。</p>
         <p><b>码头与漕船</b>：河边建码头，漕船每四个月从南边顺河而上，按「商队」面板的设定买卖。一船每种货能装商队的 1.5 倍，出口价高一成。</p>
         <p><b>伐木</b>：伐木场每收一批木料，就砍掉附近三格内最近的两棵树，十个月左右长回来。附近的树砍光了就停工，林子大的地方伐木才长久。</p>

@@ -279,6 +279,10 @@ export class Bot {
     const ironT = this.pops(2) * 0.012 * 1.3 + 4, wineT = this.pops(4) * 0.03 * 1.3 + 4;
     if (n('mine') < Math.max(1, n('smithy')) && n('mine') < 2 && ok('mine') && this.build('mine', 30, 8, 14, '冶铁坊要矿石')) return;
     if (n('smithy') < Math.min(2, Math.ceil(ironT / 8)) && n('mine') && ok('smithy') && this.build('smithy', 34, 12, 10, `铁器目标 ${Math.round(ironT)}/月`)) return;
+    // 铁匠铺：铁器有富余就打工具，作坊产出多两成
+    if (n('smithy') && !n('toolsmith') && s.storageStock('iron') > 20 && ok('toolsmith') && this.build('toolsmith', 30, 20, 12, '打工具，作坊干活快')) return;
+    // 马场：草场有富余就养马，推车换马车
+    if (n('meadow') && !n('stable') && ok('stable') && this.build('stable', 33, 9, 12, '养马换马车')) return;
     // 冶铁坊也吃木料：每座多配半个伐木场
     if (n('smithy') && n('lumber') < 1 + Math.ceil(n('smithy') / 2) && ok('lumber')) {
       for (const [ai, aj] of [[17, 11], [12, 35], [24, 34], [8, 12]]) if (this.build('lumber', ai, aj, 10, '冶铁坊缺木料')) return;
@@ -307,7 +311,7 @@ export class Bot {
       const need = s.monumentNeed(dt), have = g => s.storageStock(g);
       // 缺铁：先开矿（不等劳力富余，大工程优先）
       if (need.iron > have('iron') && !this.B('mine').length && this.can(BUILDINGS.mine.cost, 300) && this.build('mine', 30, 8, 14, '鼓楼要铁器')) return;
-      if (need.iron > have('iron') && this.B('mine').length && !this.B('smithy').length && this.build('smithy', 34, 12, 12, '鼓楼要铁器')) return;
+      if (need.iron > have('iron') && this.B('mine').length && !this.B('smithy').length && (this.build('smithy', 34, 12, 12, '鼓楼要铁器') || this.build('smithy', 30, 16, 22, '鼓楼要铁器'))) return;
       if (need.wood > have('wood') && this.B('lumber').length < 4 && this.affordJobs('lumber')) for (const [ai, aj] of [[12, 35], [24, 34], [8, 12], [17, 11]]) if (this.build('lumber', ai, aj, 10, '鼓楼要木料')) return;
       if (need.stone > have('stone') && this.B('quarry').length < 3 && this.affordJobs('quarry')) { if (this.build('quarry', 21, 9, 14, '鼓楼要石料')) return; }
       if (need.iron > have('iron') && this.B('smithy').length < 3 && this.B('mine').length && this.affordJobs('smithy')) this.build('smithy', 34, 12, 12, '鼓楼要铁器');
@@ -434,7 +438,9 @@ export class Bot {
     const staffed = list => list.every(b => b.staff > 0);
     if (l5.length && (!ac.length || (noEdu.length >= 4 && ac.length < 4 && staffed(ac)))) {
       const [ci, cj] = this.centroid(ac.length ? noEdu : l5);
-      if (this.build('academy', ci, cj, 10, ac.length ? `${noEdu.length} 户缺教化` : '大宅子弟要读书')) { noEdu.forEach(h => this.eduless.set(h.id, 0)); return; }
+      const close = (i, j) => Math.hypot(i - ci, j - cj) <= 13;
+      if (this.build('academy', ci, cj, 10, ac.length ? `${noEdu.length} 户缺教化` : '大宅子弟要读书') || this.build('academy', ci, cj, 14, '大宅子弟要读书（附近没空地，往外找）', close)
+        || (this.can(BUILDINGS.academy.cost + 200, 600) && this.makeRoom('academy', ci, cj))) { noEdu.forEach(h => this.eduless.set(h.id, 0)); return; }
     }
     const noOp = hs.filter(h => (this.operaless.get(h.id) || 0) >= 6);
     if ((l6.length || (l5.length >= 6 && !op.length)) && (!op.length || (noOp.length >= 3 && op.length < 3 && staffed(op)))) {

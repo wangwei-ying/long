@@ -50,6 +50,8 @@ export function flowLinks(sim) {
     if (b.type === 'smithy') { link(b, nearest(b, warehouses), 'iron'); link(nearest(b, warehouses), b, 'iron'); }
     if (b.type === 'brewery') { link(nearest(b, granaries), b, 'wine'); link(b, nearest(b, warehouses), 'wine'); }
     if (b.type === 'herbs') link(b, nearest(b, of('apothecary')), 'herb');
+    if (b.type === 'toolsmith') { link(nearest(b, warehouses), b, 'iron'); link(b, nearest(b, warehouses), 'iron'); }
+    if (b.type === 'meadow' && of('stable').length) link(b, nearest(b, of('stable')), 'side');
     if ((b.type === 'drumtower' || b.type === 'wenmiao') && b.stage < 3) link(nearest(b, warehouses), b, 'build');
     if (b.type === 'dock') {
       links.push({ from: { i: Math.round(W.riverCenter(W.N + 2)) - 1, j: W.N - 1, size: 1, virtual: true }, to: b, chain: 'trade', bad: BAD.has(b.icon) });

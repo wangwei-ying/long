@@ -17,6 +17,7 @@ export class World {
     this.occ = new Int32Array(S).fill(-1);
     this.tree = new Uint8Array(S);      // 0 无 1 松 2 阔叶
     this.ore = new Uint8Array(S);       // 1 铁矿脉（铁矿要建在矿脉上）
+    this.block = new Uint8Array(S);     // 路障：巡游的人到这里掉头
     this.fengshui = new Float32Array(S);
     this.water = new Uint8Array(S);     // 0 无 1 河 2 井
     this.reach = new Uint8Array(S);     // 与官道连通的道路
@@ -121,6 +122,14 @@ export class World {
 
   canPlace(kind, i, j) {
     const def = BUILDINGS[kind];
+    if (kind === 'pave' || kind === 'roadblock') {
+      if (!this.inside(i, j)) return { ok: false, reason: '超出地图' };
+      const k = this.idx(i, j);
+      if (!this.road[k]) return { ok: false, reason: '要放在已有的道路上' };
+      if (kind === 'pave') return this.road[k] === 2 || this.type[k] === T_WATER ? { ok: false, reason: '已经是石板路或石桥' } : { ok: true, trees: 0 };
+      if (this.protectedRoad[k]) return { ok: false, reason: '官道上不能设路障' };
+      return this.block[k] ? { ok: false, reason: '已有路障' } : { ok: true, trees: 0 };
+    }
     let trees = 0;
     for (const [x, y] of this.footprint(i, j, def.size)) {
       if (!this.inside(x, y)) return { ok: false, reason: '超出地图' };
@@ -201,6 +210,7 @@ export class World {
       this.buildings.delete(b.id);
       return { kind: 'building', b };
     }
+    if (this.block[k]) { this.block[k] = 0; return { kind: 'road' }; }   // 先拆路障
     if (this.road[k] && !this.protectedRoad[k]) { this.road[k] = 0; return { kind: 'road' }; }
     if (this.tree[k]) { this.tree[k] = 0; this.emit('trees'); return { kind: 'tree' }; }
     return null;
@@ -327,7 +337,7 @@ export class World {
     }
     for (let k = 0; k < S; k++) {
       if (this.tree[k]) splat(k % N + 0.5, ((k / N) | 0) + 0.5, FENGSHUI.tree, treeS, 'sum');
-      if (this.road[k]) splat(k % N + 0.5, ((k / N) | 0) + 0.5, FENGSHUI.road, sum, 'sum');
+      if (this.road[k] === 1) splat(k % N + 0.5, ((k / N) | 0) + 0.5, FENGSHUI.road, sum, 'sum');   // 石板路不扣风水
     }
     for (const b of this.buildings.values()) {
       if (b.type === 'ruin') { splat(b.i + b.size / 2, b.j + b.size / 2, [-1.5, 2], sum, 'sum'); continue; }

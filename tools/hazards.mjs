@@ -121,7 +121,7 @@ const B = (w, t) => [...w.buildings.values()].filter(b => b.type === t);
   wh.goods.pottery = 300; // 集市挑夫也会来取货：商队到前补足库存
   run(s, 2);
   check(traded && s.record.trades >= 1, `商队成交（${s.record.trades} 次）`);
-  check(Math.round(wh.goods.pottery) === 300 - 80, `每队最多收 80 件陶器：300 → ${Math.round(wh.goods.pottery)}`);
+  check(s.lastTrade?.sold?.pottery === 80, `每队最多收 80 件陶器（这次收了 ${s.lastTrade?.sold?.pottery}）`);
   check(s.record.tradeIncome === 80 * 4 && s.record.tradeCost === 40 * 13, `出口收入 ${s.record.tradeIncome} 文（80×4），进口花费 ${s.record.tradeCost} 文（40×13）`);
   run(s, 3);
   const tp = B(w, "tradepost")[0];

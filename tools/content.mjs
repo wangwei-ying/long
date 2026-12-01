@@ -64,7 +64,9 @@ const findSpot = (w, kind, pred = () => true) => {
   s.apply('warehouse', [ws]);
   const shop = B(w, 'lacquer')[0];
   shop.sap = 40; shop.wood = 12;
-  for (let k = 0; k < 30; k++) { staffUp(); run(s, 0.1); }
+  const noFire = b => Object.assign(b, { burning: false, fireRisk: 0 });
+  for (let k = 0; k < 30; k++) { staffUp(); noFire(shop); run(s, 0.1); }
+  if (!(shop.staff > 0)) console.log('  劳力', s.workforce, s.demand, [...w.buildings.values()].filter(b => b.need).map(b => `${b.type}:${b.staff}/${b.need}`).join(' '), w.isConnected(shop), shop.burning, shop.status, s.isWorkTime(), s.dayTime.toFixed(2));
   check(shop.staff > 0, `漆坊有人干活（${shop.staff}/${shop.need}）`);
   const made = s.stockOf('lacquer');
   check(made > 0, `漆坊把生漆做成漆器（全城漆器 ${made}）`);
@@ -319,7 +321,7 @@ const findSpot = (w, kind, pred = () => true) => {
   for (let k = 0; k < 80 && !iron; k++) { staffUp(); run(s, 0.1); iron = s.stockOf('iron') > 0 || s.history.some(x => x.prod.iron > 0); }
   check(iron && sm.wood + s.history.reduce((a, x) => a + x.cons.wood, 0) + s.cur.cons.wood > 0, `运工取来木料，打出了铁器（全城 ${s.stockOf('iron')}）`);
   s.setWorkers(mi, 0); mi.growth = 0; sm.wood = 30;
-  for (let k = 0; k < 8; k++) { staffUp(); sm.ore = 0; sm.prog = 0; run(s, 0.1); }
+  for (let k = 0; k < 8; k++) { staffUp(); sm.ore = 0; sm.prog = 0; Object.assign(sm, { burning: false, fireRisk: 0 }); run(s, 0.1); }
   check(sm.icon === '断料' && /矿石/.test(sm.status), `没矿石就断料：${sm.status}`);
   const h = B(w, 'house').find(x => x.level >= 1);
   for (const o of B(w, 'house')) if (o !== h) { o.pop = 0; o.level = 1; }
@@ -520,6 +522,89 @@ const findSpot = (w, kind, pred = () => true) => {
   const sold = s.lastTrade?.sold?.pottery || 0;
   check(sold > TRADE.cap.pottery && sold <= Math.round(TRADE.cap.pottery * TRADE.boatCap), `一船装得比商队多（陶器 ${sold}，商队上限 ${TRADE.cap.pottery}）`);
   check(STAGES.length === 5 && STAGES[4].goals.some(g => g.id === 'monument'), '第五阶段「千秋之志」要建成一座大工程');
+}
+
+// 18. 存放设置、石板路与路障、作息、工具、马匹
+{
+  const { w, s } = fresh();
+  run(s, 1);
+  const staffUp = () => { for (const h of B(w, 'house')) { h.level = Math.max(h.level, 2); h.pop = 12; h.food = 50; } };
+  const near = (k) => findSpot(w, k, (i, j) => w.roadsNear({ i, j, size: BUILDINGS[k].size }).some(q => w.reach[q]));
+  const gr = B(w, 'granary')[0];
+  // 存放设置：不收 / 上限 / 调入
+  s.setStore(gr, 'food', 'refuse');
+  check(s.room(gr, 'food') === 0, '粮仓设成「不收粮食」后不再收粮');
+  s.setStore(gr, 'food', 'accept', 100); gr.food = 80;
+  check(s.room(gr, 'food') === 20, `设上限 100：存了 80 只能再收 ${s.room(gr, 'food')}`);
+  s.setStore(gr, 'food', 'accept', null);
+  check(!gr.store.food, '改回「接收、不限」就清掉这条设置');
+  s.apply('warehouse', [near('warehouse')]); s.apply('warehouse', [near('warehouse')]);
+  const [w1, w2] = B(w, 'warehouse');
+  w1.goods.pottery = 100; w2.goods.pottery = 0;
+  s.setStore(w2, 'pottery', 'get', 60);
+  let pulled = false;
+  for (let k = 0; k < 80 && !pulled; k++) { staffUp(); s.dayTime = 0.5; w1.goods.pottery = Math.max(w1.goods.pottery, 50); run(s, 0.1); pulled = w2.goods.pottery > 0; }
+  check(pulled, `设成「调入」的货栈派运工从别的货栈拉来陶器（${Math.floor(w2.goods.pottery)}）`);
+  const saved = JSON.parse(JSON.stringify(s.serialize()));
+  check(saved.buildings.find(b => b.id === w2.id).store.pottery.mode === 'get', '存放设置随存档保存');
+  // 石板路：要石料，走得快，不扣风水
+  const rk = w.idx(14, 27);
+  const c0 = s.costOf('pave', [[14, 27]]);
+  check(c0.ok === 0 && /石料/.test(c0.reason), `没石料铺不了石板路（${c0.reason}）`);
+  w1.goods.stone = 50;
+  w.computeFengshui(); const fs0 = w.fengshui[w.idx(15, 27)];
+  s.apply('pave', [[14, 26], [14, 27], [14, 28]]);
+  check(w.road[rk] === 2, '土路铺成石板路');
+  check(w.fengshui[w.idx(15, 27)] > fs0, `石板路不扣风水（${fs0.toFixed(2)} → ${w.fengshui[w.idx(15, 27)].toFixed(2)}）`);
+  const walker = (k0) => { const wk = s.spawn('porter', gr, [k0, k0 + w.N], { target: gr.id }); const p0 = wk.prog; s.advance(wk, 0.3); const v = wk.prog - p0; s.kill(wk); return v; };
+  const vPaved = walker(w.idx(14, 26)), vDirt = walker(w.idx(14, 20));
+  check(vPaved > vDirt * 1.2, `走石板路比土路快（${(vPaved / vDirt).toFixed(2)} 倍）`);
+  // 路障：巡游的人到这里掉头
+  s.apply('roadblock', [[14, 22]]);
+  check(w.block[w.idx(14, 22)] === 1, '路上设了路障');
+  const tp = s.spawn('priest', B(w, 'granary')[0], [w.idx(14, 23)], { roam: 30 });
+  tp.path = [w.idx(14, 24), w.idx(14, 23)]; tp.idx = 1;
+  let crossed = false;
+  for (let k = 0; k < 40; k++) { s.reachEnd(tp); if (tp.path.includes(w.idx(14, 22))) crossed = true; tp.idx = tp.path.length - 1; }
+  check(!crossed, '祭司巡游到路障前掉头');
+  s.kill(tp);
+  const pathThrough = w.findPath([w.idx(14, 25)], [w.idx(14, 19)]);
+  check(!!pathThrough && pathThrough.includes(w.idx(14, 22)), '送货的人照常穿过路障');
+  // 作息：夜里日班的作坊歇工、巡游的人不出门；昼夜两班照干
+  const farm = B(w, 'farm')[0];
+  s.dayTime = 0.9; staffUp(); s.allocateLabor();
+  check(farm.resting && farm.eff === 0, '夜里农田收工');
+  s.update(0.1);
+  check(/夜里/.test(farm.status), `农田状态：${farm.status}`);
+  farm.shift = 'night'; s.dayTime = 0.9; s.allocateLabor();
+  check(!farm.resting && farm.eff > 1, `昼夜两班夜里也干（效率 ${farm.eff.toFixed(2)}）`);
+  farm.shift = undefined;
+  s.dayTime = 0.5; s.allocateLabor(); const effDay = farm.eff;
+  check(effDay > 1.5, `日班白天干得快（效率 ${effDay.toFixed(2)}），一天下来总产出不变`);
+  // 工具：铁匠铺打工具；货栈里工具够用，产出多两成
+  s.apply('toolsmith', [near('toolsmith')]);
+  const ts = B(w, 'toolsmith')[0];
+  check(!!ts, '建成铁匠铺');
+  Object.assign(w1.goods, { iron: 40, wood: 40 });
+  let tools = false;
+  for (let k = 0; k < 120 && !tools; k++) { staffUp(); Object.assign(ts, { burning: false, fireRisk: 0 }); if ((w1.goods.iron || 0) < 10) w1.goods.iron = 40; if ((w1.goods.wood || 0) < 10) w1.goods.wood = 40; run(s, 0.1); tools = s.stockOf('tools') > 0 || s.history.some(x => x.prod.tools > 0); }
+  check(tools, `铁匠铺用铁器和木料打出了工具（全城 ${s.stockOf('tools')}）`);
+  w1.goods.tools = 50; s.monthTick();
+  check(s.toolsOk && w1.goods.tools < 50, `工具够用：月底按做工人数扣掉 ${(50 - w1.goods.tools).toFixed(1)}`);
+  s.dayTime = 0.5; s.allocateLabor();
+  check(Math.abs(farm.eff / effDay - 1.2) < 0.01, `有工具时农田效率多两成（${effDay.toFixed(2)} → ${farm.eff.toFixed(2)}）`);
+  // 马：马场养够 6 匹，推车换成马车
+  s.apply('stable', [near('stable')]);
+  const st = B(w, 'stable')[0];
+  check(!!st && st.herd === 3, '马场自带 3 匹马');
+  const cart1 = s.spawn('cart', gr, [w.idx(14, 20), w.idx(14, 21)], { target: gr.id });
+  check(!cart1.horse, '马不够时还是牛车');
+  st.herd = 7;
+  const cart2 = s.spawn('cart', gr, [w.idx(14, 20), w.idx(14, 21)], { target: gr.id });
+  check(cart2.horse && cart2.speed > cart1.speed * 1.15, `马够 6 匹，推车换成马车，快了（${(cart2.speed / cart1.speed).toFixed(2)} 倍）`);
+  s.kill(cart1); s.kill(cart2);
+  st.herd = s.herdCap(st); st.feed = 60; const m0 = s.money; staffUp(); s.dayTime = 0.5; run(s, 0.05);
+  check(st.herd < s.herdCap(st) && s.money > m0, `马养满了卖给官府（${s.record.horsesSold} 匹）`);
 }
 
 console.log(`\n${pass} 项通过，${fail} 项未通过`);

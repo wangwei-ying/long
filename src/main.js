@@ -8,7 +8,7 @@ import { seedStarter } from './scenario.js';
 import { Bot } from './bot.js';
 import { flowLinks } from './flow.js';
 import { fengshuiPreview } from './fsview.js';
-import { Tutorial } from './tutorial.js';
+import { Tutorial, Advisor } from './tutorial.js';
 import { Minimap } from './minimap.js';
 import { loadAssets, assetStats } from './models.js';
 import { BUILDINGS, TOOL_ORDER, N, START_MONEY } from './config.js';
@@ -30,6 +30,7 @@ class Game {
     this.pointers = new Map();
     this.ui = new UI(this);
     this.tutorial = new Tutorial(this);
+    this.advisor = new Advisor(this);
     this.minimap = new Minimap(this, document.getElementById('mm'));
     this.initialTrees = Array.from(this.world.tree).join('');
     const saved = this.readSave();
@@ -313,16 +314,17 @@ class Game {
       R.setPreview(valid, invalid);
     }
     const single = !this.drag || tiles.length === 1;
-    if (single && this.tool !== 'road' && this.tool !== 'clear') {
+    const roadLike = this.tool === 'road' || this.tool === 'pave' || this.tool === 'roadblock';
+    if (single && !roadLike && this.tool !== 'clear') {
       const [i, j] = tiles[0];
       R.setGhost(this.tool, i, j, W.canPlace(this.tool, i, j).ok);
     } else R.setGhost(null);
     const c = this.sim.costOf(this.tool, tiles);
-    this.tipText = c.ok ? `${c.cost} 文${c.ok > 1 ? ` · ${c.ok} 处` : ''}${c.cost > this.sim.money ? ' · 铜钱不足' : ''}` : c.reason;
+    this.tipText = c.ok ? `${c.cost} 文${c.stone ? ` + 石料 ${c.stone}` : ''}${c.ok > 1 ? ` · ${c.ok} 处` : ''}${c.cost > this.sim.money ? ' · 铜钱不足' : ''}` : c.reason;
     this.tipBad = !c.ok || c.cost > this.sim.money;
     // 风水预览：地面红绿着色 + 光标旁说明
     const [pi, pj] = tiles[0] || [t.i, t.j];
-    if (this.tool !== 'road' && W.canPlace(this.tool, pi, pj).ok) {
+    if (!roadLike && W.canPlace(this.tool, pi, pj).ok) {
       const fv = fengshuiPreview(W, this.sim, this.tool, pi, pj);
       R.setFsDelta(fv.cells);
       if (fv.lines.length) this.tipText += '\n' + fv.lines.join('\n');

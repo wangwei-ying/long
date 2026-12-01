@@ -125,3 +125,72 @@ export class Tutorial {
   }
   next() { const st = this.steps[this.i]; if (st.final) this.stop(); else this.go(1); }
 }
+
+// 顾问：按城里发生的事适时进言（每条只说一次，记在本浏览器里）。新手教程进行时不打扰
+const TIPS_KEY = 'jiangshan-tips';
+export class Advisor {
+  constructor(game) {
+    this.game = game;
+    this.cur = null;
+    this.quietUntil = performance.now() + 25000;
+    try { this.seen = new Set(JSON.parse(localStorage.getItem(TIPS_KEY) || '[]')); } catch { this.seen = new Set(); }
+    try { this.muted = localStorage.getItem(TIPS_KEY + '-mute') === '1'; } catch { this.muted = false; }
+    const S = () => game.sim, all = () => [...game.world.buildings.values()], of = t => all().filter(b => b.type === t);
+    const first = (pred) => all().find(pred);
+    this.tips = [
+      { id: 'night', when: s => !s.isWorkTime() && s.t > 2.3, title: '天黑收工',
+        text: '酉时一过，田地、作坊都收工歇息，祭司、货郎、说书人也回家，只有更夫和郎中照常上街。白天干得快些，一天下来产出不变。\n要赶工的作坊，点开详情把「班次」改成「昼夜两班」：产出多三成半，工钱多六成，火险也高。' },
+      { id: 'fire', when: s => s.record.fires >= 1, look: () => first(b => b.burning), title: '走水了',
+        text: '起火的房子头上冒「火」字，一个半月没人救就烧成废墟，还会蔓延。建水龙局：巡更人清火险，起火时水龙队沿路赶去扑救。陶窑、冶铁坊、漆坊火险最高，别和民居挤在一起。' },
+      { id: 'storefull', when: () => all().some(b => (b.type === 'warehouse' || b.type === 'granary') && b.icon === '满仓'), look: () => first(b => (b.type === 'warehouse' || b.type === 'granary') && b.icon === '满仓'), title: '仓库满了',
+        text: '有座仓库满了，作坊的推车卸不下货就停工。\n· 再建一座，或花木料石料升级（容量 ×1.5、×2）；\n· 点开仓库看「存放设置」：不要的货设「不收」，给某样货设上限，离集市近的仓库可以设「调入」，派运工去别的仓库把货拉过来。' },
+      { id: 'labor', when: s => s.stage >= 1 && s.demand > s.workforce * 1.12, title: '人手不够',
+        text: '城里要的工人比能出工的多。粮食、防火、集市、祠庙、药铺先分到人，奢侈品作坊最后。\n· 多划宅地招人：茅屋瓦舍出工多，府邸大宅出工少；\n· 货积压的作坊，在详情里把工人减下来，让给别处。' },
+      { id: 'roadblock', when: s => s.stage >= 1 && of('temple').length && all().filter(b => b.type === 'house' && b.level >= 2 && !b.faith).length >= 5, title: '祭司走错了街',
+        text: '有好几户人家没等到祭司。巡游的人在路口随便拐，常常走进作坊区、田间小路。\n在「路政」里选「路障」放在不该去的路口：祭司、货郎、说书人走到路障就掉头，送货救火的人照常通过。' },
+      { id: 'stone', when: s => s.stage >= 2 && !of('quarry').length, title: '开个采石场',
+        text: '山崖下建采石场，石料用处很多：过河架石桥、修假山石狮牌坊宝塔、升级建筑，还能把主街铺成石板路（走得快三成半，不扣风水）。' },
+      { id: 'plague', when: s => s.year >= 3 && s.population >= 150 && !of('apothecary').length, title: '提防疫病',
+        text: '第三年起人烟稠密，民居会积累疫病隐患，缺水的更快。染病的人家每月折损人口，还会传给邻居。药圃种草药送药铺，郎中沿街出诊就能清隐患、治病人；府邸要升大宅也得有郎中照看。' },
+      { id: 'ore', when: s => s.stage >= 3 && !of('mine').length, title: '铁从哪里来',
+        text: '地上发红、散着矿石的地方是铁矿脉，铁矿只能建在上面。北山脚有一小片，过河往东、往南有大片。拖着道路过河就架起石桥。矿石送冶铁坊，加木料炼成铁器。' },
+      { id: 'tools', when: () => of('smithy').length && !of('toolsmith').length, title: '打些工具',
+        text: '有了铁器就能建铁匠铺：铁器加木料打成锄、锯、凿。货栈里工具够用，农田、作坊、矿场产出都多两成，工具按做工的人数慢慢磨损，要一直供着。' },
+      { id: 'horse', when: () => of('meadow').length >= 1 && !of('stable').length && S().stage >= 3, title: '养几匹马',
+        text: '马场养马吃草场的草料。全城够 6 匹马，推车和运工就换成马车，跑得快四成，远处的仓库也来得及；马养满了还能卖给官府作军马。' },
+      { id: 'upgrade', when: s => s.stage >= 1 && all().some(b => b.need && b.staff >= b.need && b.lvl === 1 && (b.type === 'granary' || b.type === 'market')), title: '建筑可以升级',
+        text: '有工人的建筑点开详情能「升级」：花铜钱和木料（2 级另要石料，3 级另要铁器），工人上限 ×1.5、×2，仓库容量同比例扩大，在岗越多产出越快。升过级的建筑角上插旗。' },
+      { id: 'monument', when: s => s.stage >= 4 && !of('drumtower').length && !of('wenmiao').length, title: '千秋之业',
+        text: '最后一个阶段要建成一座大工程：在「工程」里选鼓楼或文庙。分三期营造，运工从货栈把石料、木料、铁器运去，料齐了工匠才动工。缺哪样料，出这样料的作坊会优先分到工人，货栈也先替它留着。' },
+      { id: 'boat', when: s => s.stage >= 2 && !of('dock').length && s.record.trades >= 2, title: '漕船',
+        text: '河边建码头，漕船每四个月从南边顺河而上，按「商队」面板的设定买卖。一船装得比商队多一半，出口价还高一成。' },
+    ];
+    const $ = id => document.getElementById(id);
+    $('adv-ok').addEventListener('click', () => this.hide());
+    $('adv-mute').addEventListener('click', () => { this.muted = true; try { localStorage.setItem(TIPS_KEY + '-mute', '1'); } catch {} this.hide(); });
+    $('adv-look').addEventListener('click', () => {
+      const b = this.cur?.look?.();
+      if (b) { const N = game.world.N; game.rig.goal.set(b.i + b.size / 2 - N / 2, 0, b.j + b.size / 2 - N / 2); game.ui.showInfo(b); }
+    });
+  }
+  hide() { document.getElementById('advisor').hidden = true; this.cur = null; this.quietUntil = performance.now() + 40000; }
+  // 由界面定时调用
+  tick() {
+    const g = this.game;
+    if (this.muted || this.cur || performance.now() < this.quietUntil || g.tutorial?.active || g.bot || !document.getElementById('intro').hidden) return;
+    const s = g.sim;
+    for (const t of this.tips) {
+      if (this.seen.has(t.id)) continue;
+      let hit = false; try { hit = !!t.when(s); } catch { hit = false; }
+      if (!hit) continue;
+      this.seen.add(t.id);
+      try { localStorage.setItem(TIPS_KEY, JSON.stringify([...this.seen])); } catch {}
+      this.cur = t;
+      document.getElementById('adv-title').textContent = t.title;
+      document.getElementById('adv-text').textContent = t.text;
+      document.getElementById('adv-look').hidden = !t.look;
+      document.getElementById('advisor').hidden = false;
+      return;
+    }
+  }
+}
