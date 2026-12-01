@@ -13,6 +13,7 @@ import {
   STAPLES, STAPLE_TAX, TAX_MONTHS, UNTAXED, CRIME, PADDY_MONTHS, PADDY_YIELD, WHEAT_MONTHS, WHEAT_YIELD,
   MONUMENTS, MONUMENT_HAULERS, MONUMENT_TRIP, DAY_SECONDS, WORK_START, WORK_END, NIGHT_SHIFT, NIGHT_WALKERS, PAVED_SPEED,
   HORSE_NEED, HORSE_SPEED, TOOL_WEAR, TOOL_BONUS, TOOL_IRON, TOOL_WOOD, TOOL_OUT, TOOL_MONTHS,
+  SEASON_NAMES, seasonGrowth,
   PLAGUE, HEALTH_MONTHS, QUARRY_MONTHS, QUARRY_YIELD, FELL_PER_HARVEST, REGROW_MONTHS, FELL_RADIUS, BRIDGE_COST, BRIDGE_STONE, T_WATER, T_GRASS,
 } from './config.js';
 
@@ -144,6 +145,7 @@ export class Sim {
   get year() { return Math.floor(this.t / 12) + 1; }
   get monthName() { return MONTHS[Math.floor(this.t) % 12]; }
   dateText() { return `第${toCN(this.year)}年 ${this.monthName}`; }
+  get seasonName() { return SEASON_NAMES[Math.floor(this.t) % 12]; }
   countHouses(level) { let n = 0; for (const b of this.w.buildings.values()) if (b.type === 'house' && b.level >= level) n++; return n; }
   isWorkTime() { return this.dayTime >= WORK_START && this.dayTime < WORK_END; }
   horses() { let n = 0; for (const b of this.w.buildings.values()) if (b.type === 'stable') n += Math.floor(b.herd); return n; }
@@ -887,9 +889,11 @@ export class Sim {
       b.active = false; b.icon = '断料'; b.status = `附近三格的树砍光了，等树长回来（约 ${REGROW_MONTHS} 个月），或在别的林边另建`; return;
     }
     if (b.growth < 1) {
-      b.growth = Math.min(1, b.growth + dm / months * b.eff);
-      b.active = b.eff > 0;
+      const sg = seasonGrowth(b.type, this.t);   // 冬天田里停长，其余月份快些
+      b.growth = Math.min(1, b.growth + dm / months * b.eff * sg);
+      b.active = b.eff > 0 && sg > 0;
       b.icon = b.eff <= 0 ? '缺工' : null;
+      if (sg <= 0 && b.staff > 0) { b.status = `${label}过冬，开春再长（正月过后）`; b.icon = null; return; }
       const BUSY = { mine: '矿工开采中', quarry: '石匠凿石中', lumber: '伐木中', fishery: '撒网捕鱼中', grove: '割漆中', teagarden: '采茶制茶中', meadow: '牧草生长中' };
       b.status = b.eff <= 0 ? (b.type === 'farm' || b.type === 'mulberry' ? '无人做工，庄稼停长' : '无人做工') : b.staff < b.need ? '人手不足，进度缓慢' : (BUSY[b.type] || `${label}生长中`);
       return;

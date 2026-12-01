@@ -3,7 +3,7 @@
 // 这里只做：加载、克隆模板、按清单挂上会动的部分（货堆开关、动物、叶团和炊烟的着色器面片、粟苗实例）
 import * as THREE from 'three';
 import { GLTFLoader } from '../vendor/addons/loaders/GLTFLoader.js';
-import { applyDetail } from './materials.js';
+import { applyDetail, applySnow } from './materials.js';
 import { spriteMesh } from './trees.js';
 
 export const LOD_DIST = 26;
@@ -132,6 +132,7 @@ function prepare(name, scene) {
       mat = new THREE.MeshStandardMaterial({ map: m.map, normalMap: m.normalMap || null, roughness: 0.85, metalness: 0, side: THREE.DoubleSide });
       if (m.normalMap) mat.normalScale.copy(m.normalScale);
       applyDetail(mat, 'plain');
+      if (['building', 'prop', 'trunk', 'ruin'].includes(manifest.assets[name].cat)) applySnow(mat);   // 冬天屋顶、树枝积雪
     }
   });
   const cat = manifest.assets[name].cat, shadow = cat !== 'geom';

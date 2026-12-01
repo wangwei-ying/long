@@ -608,7 +608,7 @@ export class UI {
     if (!$('#tut').hidden && innerWidth > 760) { const gp = $('#goals'); $('#tut').style.top = `${gp.offsetTop + gp.offsetHeight + 8}px`; }
     this.game.tutorial?.tick();
     this.game.advisor?.tick();
-    $('#st-date').textContent = s.dateText();
+    $('#st-date').textContent = `${s.dateText()} · ${s.seasonName}`;
     let fsSum = 0, n = 0;
     for (const b of this.world.buildings.values()) if (b.type === 'house') { fsSum += this.world.fengshui[this.world.idx(b.i, b.j)]; n++; }
     $('#st-fs').textContent = n ? (fsSum / n).toFixed(1) : '—';

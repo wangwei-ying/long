@@ -140,6 +140,8 @@ export class Advisor {
     this.tips = [
       { id: 'night', when: s => !s.isWorkTime() && s.t > 2.3, title: '天黑收工',
         text: '酉时一过，田地、作坊都收工歇息，祭司、货郎、说书人也回家，只有更夫和郎中照常上街。白天干得快些，一天下来产出不变。\n要赶工的作坊，点开详情把「班次」改成「昼夜两班」：产出多三成半，工钱多六成，火险也高。' },
+      { id: 'winter', when: s => Math.floor(s.t) % 12 === 9, title: '冬天要到了',
+        text: '冬月、腊月、正月田里停长，粟、稻、桑、茶、牧草都要等开春；冬小麦还能慢慢长。其余月份长得快些，一年下来收成不变。\n入冬前粮仓要囤够三个月的粮：粮仓不够就多建或升级，也可以在「商队」里进口粮食。' },
       { id: 'tax', when: s => all().filter(b => b.type === 'house' && b.level > 0).length >= 8 && !of('taxoffice').length && s.t > 3, title: '派税吏收税',
         text: '税吏没登过门的人家只交四成税。在「吏治」里建税课司，税吏沿街登门，半年内来过的人家足额交税。城大了要多建几处，让税吏走遍各条街；点民居能看到「税吏」一行。' },
       { id: 'crime', when: s => s.year >= 2 && !of('police').length && all().some(b => b.type === 'house' && b.crime > 40), look: () => first(b => b.type === 'house' && b.crime > 40), title: '提防盗贼',

@@ -6,7 +6,8 @@ import { mulberry32 } from './noise.js';
 import { Post } from './post.js';
 import { Forest, FU, foliageSprite } from './trees.js';
 import { FlowLayer } from './flow.js';
-import { BRUSH, BRUSH_GLSL } from './materials.js';
+import { BRUSH, BRUSH_GLSL, SEASON } from './materials.js';
+import { seasonLook } from './config.js';
 
 const NOISE_GLSL = /* glsl */`
 float tHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -255,7 +256,7 @@ export class Renderer {
 
     this.tu = {
       uTiles: { value: this.tileTex }, uPreview: { value: this.prevTex }, uN: { value: N },
-      uOverlay: { value: 0 }, uGrid: { value: 0 }, uTime: { value: 0 }, uHaz: { value: this.hazTex }, uFlood: { value: 0 }, uWx: { value: this.wxTex }, uDelta: { value: 0 },
+      uSnow: SEASON.uSnow, uOverlay: { value: 0 }, uGrid: { value: 0 }, uTime: { value: 0 }, uHaz: { value: this.hazTex }, uFlood: { value: 0 }, uWx: { value: this.wxTex }, uDelta: { value: 0 },
     };
     const mat = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0 });
     mat.onBeforeCompile = sh => {
@@ -266,7 +267,7 @@ export class Renderer {
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal);');
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', `#include <common>
-uniform sampler2D uTiles; uniform sampler2D uPreview; uniform sampler2D uHaz; uniform sampler2D uWx; uniform float uN, uOverlay, uGrid, uTime, uFlood, uDelta;
+uniform sampler2D uTiles; uniform sampler2D uPreview; uniform sampler2D uHaz; uniform sampler2D uWx; uniform float uN, uOverlay, uGrid, uTime, uFlood, uDelta, uSnow;
 varying vec3 vWPos; varying vec3 vWN;
 ${NOISE_GLSL}
 ${BRUSH_GLSL}`)
@@ -312,6 +313,12 @@ ${BRUSH_GLSL}`)
   roadC = mix(roadC, mix(vec3(0.52, 0.53, 0.5), vec3(0.62, 0.62, 0.58), n2) * (0.78 + 0.22 * slab), paved);
   col = mix(col, roadC, road);
   col *= 1.0 - edge * 0.3;
+  // 冬雪：陆地覆白（坡陡处、路上薄些，河床不积），开春从低处先化
+  if (uSnow > 0.001) {
+    float lay = uSnow * smoothstep(-0.08, 0.06, h) * (1.0 - slope * 0.6) * (1.0 - road * 0.45);
+    lay *= smoothstep(0.15, 0.45, uSnow + n1 * 0.35 + h * 0.08);
+    col = mix(col, vec3(0.8, 0.9, 1.1) * (0.92 + 0.08 * n2), clamp(lay * 0.92, 0.0, 1.0));
+  }
   // 叠加图层：水源 / 风水
   if (uOverlay > 0.5 && uOverlay < 1.5) {
     col = mix(col, vec3(0.15, 0.45, 0.95), T.b * 0.6 * inside);
@@ -825,6 +832,10 @@ ${BRUSH_GLSL}`)
     this.frameDt = dt;
     this.time += dt;
     if (this.dayCycle) this.dayTime = this.sim.dayTime;   // 昼夜跟着模拟里的作息走
+    // 季节：雪与秋色跟着月份走
+    const look = this.seasonOverride || seasonLook(this.sim.t);
+    SEASON.uSnow.value = look.snow; SEASON.uAutumn.value = look.autumn;
+    FU.uSnow.value = look.snow; FU.uAutumn.value = look.autumn;
     this.tu.uTime.value = this.time;
     FU.uTime.value = this.time;
     this.wu.uTime.value = this.time;

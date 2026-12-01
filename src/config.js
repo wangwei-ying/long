@@ -280,6 +280,29 @@ export const FENGSHUI = {
   pond: [2.4, 3], bamboo: [1.2, 2], rockery: [1.8, 2], lions: [1.4, 2], archway: [2.8, 4], pagoda: [4, 7],
 };
 
+// ---------- 季节 ----------
+// 正月至三月春、四至六月夏、七至九月秋、十月至腊月冬。冬月、腊月、正月田里停长（冬小麦慢长一半），
+// 其余月份长得快些，一年的总收成不变；秋天阔叶变黄变红，冬天下雪
+export const SEASON_NAMES = ['春', '春', '春', '夏', '夏', '夏', '秋', '秋', '秋', '冬', '冬', '冬'];
+export const DEAD_MONTHS = [10, 11, 0];
+export const SEASONAL = ['farm', 'paddy', 'wheatfield', 'mulberry', 'teagarden', 'meadow', 'grove', 'herbs'];
+export const WINTER_WHEAT = 0.5;   // 冬小麦在冬天按这个比例慢长
+// 某种作物在 t 时刻（以月计）的生长倍率：一年 12 个月平均下来是 1
+export function seasonGrowth(type, t) {
+  if (!SEASONAL.includes(type)) return 1;
+  const dead = DEAD_MONTHS.includes(Math.floor(t) % 12);
+  if (type === 'wheatfield') { const k = 12 / (9 + 3 * WINTER_WHEAT); return dead ? k * WINTER_WHEAT : k; }
+  return dead ? 0 : 12 / 9;
+}
+// 画面上的雪与秋色（0~1），按月份平滑过渡：十月底开始落雪，冬月、腊月全白，正月、二月化雪；七月起叶子转黄，十月落尽
+export function seasonLook(t) {
+  const m = ((t % 12) + 12) % 12;
+  const ramp = (a, b) => Math.min(1, Math.max(0, (m - a) / (b - a)));
+  const snow = m >= 9.6 ? Math.min(1, ramp(9.6, 10.6)) : m < 2 ? 1 - ramp(0.3, 1.8) : 0;
+  const autumn = m >= 6.3 && m < 10.2 ? Math.min(ramp(6.3, 7.8), 1 - ramp(9.4, 10.2)) : 0;
+  return { snow, autumn };
+}
+
 export const MONTHS = ['正月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '冬月', '腊月'];
 
 // 关卡：五个阶段，完成后出现下一阶段；全部完成即通关

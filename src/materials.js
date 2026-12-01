@@ -157,6 +157,35 @@ const KINDS = {
 
 const STRENGTH = { plain: 0.004, bark: 0.006, tile: 0.012, glaze: 0.012, thatch: 0.018, wood: 0.006, timber: 0.002, plaster: 0.002, earth: 0.008, stone: 0.008, paving: 0.006, painted: 0.002, lattice: 0.004 };
 
+// 季节：雪与秋色（render 每帧按月份更新）
+export const SEASON = { uSnow: { value: 0 }, uAutumn: { value: 0 } };
+// 烘焙好的模型：朝上的面在冬天积雪
+export function applySnow(mat) {
+  const prev = mat.onBeforeCompile, key = mat.customProgramCacheKey;
+  mat.customProgramCacheKey = () => 'snow-' + (key ? key.call(mat) : '');
+  mat.onBeforeCompile = (sh, r) => {
+    prev?.call(mat, sh, r);
+    sh.uniforms.uSnow = SEASON.uSnow;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vSnowN; varying vec3 vSnowP;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vec3 sN = objectNormal; vec4 sP = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+          sN = mat3(instanceMatrix) * sN; sP = instanceMatrix * sP;
+        #endif
+        vSnowN = normalize(mat3(modelMatrix) * sN); vSnowP = (modelMatrix * sP).xyz;`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uSnow; varying vec3 vSnowN; varying vec3 vSnowP;\nfloat sHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        if (uSnow > 0.001) {
+          float up = smoothstep(0.45, 0.92, vSnowN.y);
+          float n = sHash(floor(vSnowP.xz * 40.0));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.84, 0.93, 1.12) * (0.94 + 0.06 * n), up * uSnow * (0.55 + 0.35 * n));
+        }`);
+  };
+  return mat;
+}
+
 export function applyDetail(mat, kind) {
   const code = KINDS[kind];
   if (!code) return mat;

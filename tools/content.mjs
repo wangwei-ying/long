@@ -172,6 +172,7 @@ const findSpot = (w, kind, pred = () => true) => {
   const ws = findSpot(w, 'warehouse', (i, j) => w.roadsNear({ i, j, size: 2 }).some(k => w.reach[k]));
   s.apply('warehouse', [ws]);
   const wh = B(w, 'warehouse')[0];
+  for (const h of B(w, 'house')) { h.level = Math.max(h.level, 2); h.pop = 12; h.food = 50; }
   run(s, 0.2);
   const roomWood = s.room(wh, 'wood'), roomPot = s.room(wh, 'pottery');
   check(roomWood === Math.round(s.capacity(wh) * 0.3) && roomPot === s.capacity(wh), `空货栈：木料最多放 ${roomWood}，陶器可放 ${roomPot}`);
@@ -667,6 +668,24 @@ const findSpot = (w, kind, pred = () => true) => {
   let calmed = false;
   for (let k = 0; k < 80 && !calmed; k++) { staffUp(); s.dayTime = 0.9; for (const o of B(w, 'house')) o.crime = Math.max(o.crime, 1); run(s, 0.05); calmed = B(w, 'house').some(o => o.crime < 1); }
   check(!!pol && calmed, '巡捕夜里也巡街，路过的人家贼患清零');
+}
+
+// 20. 季节：冬月腊月正月田里停长（冬小麦慢长），一年总收成不变；雪与秋色按月份变化
+{
+  const { seasonGrowth, seasonLook } = await import('../src/config.js');
+  const year = ty => { let g = 0; for (let m = 0; m < 12; m += 0.05) g += seasonGrowth(ty, m) * 0.05; return g; };
+  check(Math.abs(year('farm') - 12) < 0.05 && Math.abs(year('wheatfield') - 12) < 0.05, `一年的总长势不变（粟 ${year('farm').toFixed(2)}，麦 ${year('wheatfield').toFixed(2)}）`);
+  check(seasonGrowth('farm', 10.5) === 0 && seasonGrowth('paddy', 0.5) === 0 && seasonGrowth('wheatfield', 11.5) > 0, '冬天粟稻停长，冬小麦还在长');
+  check(seasonGrowth('lumber', 11) === 1 && seasonGrowth('kiln', 11) === 1, '伐木、烧窑不分季节');
+  check(seasonLook(11).snow === 1 && seasonLook(4).snow === 0 && seasonLook(8).autumn === 1, '冬月下雪、夏天无雪、八月秋色正浓');
+  const { w, s } = fresh();
+  run(s, 1);
+  for (const h of B(w, 'house')) { h.level = Math.max(h.level, 2); h.pop = 12; h.food = 50; }
+  const farm = B(w, 'farm')[0];
+  s.t = 12 * 1 + 10.2; farm.growth = 0.3; s.dayTime = 0.5;
+  for (let k = 0; k < 10; k++) { s.dayTime = 0.5; s.update(0.1); }
+  check(farm.growth === 0.3 && /过冬/.test(farm.status), `冬月农田停长：${farm.status}`);
+  check(s.seasonName === '冬', `日期旁显示季节（${s.seasonName}）`);
 }
 
 console.log(`\n${pass} 项通过，${fail} 项未通过`);

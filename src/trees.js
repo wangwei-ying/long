@@ -9,6 +9,7 @@ import { N, MARGIN, T_GRASS, T_MOUNTAIN, T_WATER } from './config.js';
 export const FU = {
   uTime: { value: 0 }, uSunDir: { value: new THREE.Vector3(0, 1, 0) },
   uSunCol: { value: new THREE.Color(1, 1, 1) }, uAmb: { value: new THREE.Color(0.3, 0.3, 0.3) }, uNight: { value: 0 },
+  uSnow: { value: 0 }, uAutumn: { value: 0 },
 };
 
 const VS = /* glsl */`
@@ -60,7 +61,7 @@ void main(){
 }`;
 
 const FOLIAGE = /* glsl */`
-uniform vec3 uSunDir, uSunCol, uAmb; uniform float uTime, uNight;
+uniform vec3 uSunDir, uSunCol, uAmb; uniform float uTime, uNight, uSnow, uAutumn;
 varying vec2 vUv; varying vec4 vData; varying vec3 vN; varying float vTree; varying float vAge;
 ${NOISE_GLSL}
 mat2 rot(float a){ return mat2(cos(a), -sin(a), sin(a), cos(a)); }
@@ -157,6 +158,9 @@ const FS = /* glsl */`
 ${FOLIAGE}
 void main(){
   vec4 f = foliage();
+  // 季节：阔叶秋天转黄转红，冬天叶团顶上积雪（炊烟火焰不变）
+  if (vData.z < 0.5) f.rgb = mix(f.rgb, f.rgb * vec3(2.1, 1.05, 0.3) + vec3(0.1, 0.02, 0.0), uAutumn * (0.55 + 0.45 * fract(vData.y * 7.3)));
+  if (vData.z < 4.5) f.rgb = mix(f.rgb, vec3(0.84, 0.93, 1.1), uSnow * 0.6 * smoothstep(-0.4, 0.6, vUv.y));
   vec3 light = uAmb + uSunCol * clamp(dot(normalize(vN), uSunDir), 0.0, 1.0);
 #ifdef SMOKE
   if (f.a < 0.01) discard;
