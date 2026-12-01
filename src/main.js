@@ -366,12 +366,18 @@ class Game {
 {
   const msg = document.getElementById('load-msg');
   try {
-    await loadAssets((f, name) => { if (msg) msg.textContent = `正在加载模型 ${Math.round(f * 100)}%`; });
+    await loadAssets(f => { if (msg) msg.textContent = `正在加载模型 ${Math.round(f * 100)}%（${(assetStats.bytes / 1048576).toFixed(1)} MB）`; });
     if (msg) msg.textContent = '';
     window.game = new Game();
   } catch (e) {
     console.error(e);
-    if (msg) msg.textContent = `模型加载失败：${e.message}。请刷新重试。`;
+    if (msg) {
+      msg.innerHTML = '';
+      msg.append(`模型加载失败：${e.message}`);
+      const btn = document.createElement('button'); btn.className = 'mini'; btn.textContent = '重试'; btn.style.marginLeft = '8px';
+      btn.onclick = () => location.reload();
+      msg.append(btn);
+    }
   }
 }
 void assetStats;

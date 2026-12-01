@@ -1,15 +1,15 @@
-// 打包：把 src/ 打成一个内联模块，three.js 走 CDN，输出可直接发布的单页 dist/index.html
+// 打包：把 src/ 连同 three.js 打成一个内联模块，模型内嵌，输出不依赖外部站点的单页 dist/index.html
 import { build } from 'esbuild';
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const THREE_CDN = 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 
 const result = await build({
   entryPoints: [join(root, 'src/main.js')],
-  bundle: true, format: 'esm', external: ['three'], minify: true, write: false, target: 'es2022',
+  bundle: true, format: 'esm', minify: true, write: false, target: 'es2022',
+  alias: { three: join(root, 'vendor/three.module.js') },   // three.js 也打进来：单页版不依赖任何外部站点
   legalComments: 'none',
 });
 const js = result.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
@@ -28,7 +28,7 @@ const head = html.match(/<head>([\s\S]*?)<\/head>/)[1]
   .replace(/<meta name="viewport"[^>]*>\s*/, '')
   .trim();
 const body = html.match(/<body>([\s\S]*?)<\/body>/)[1]
-  .replace(/<script type="importmap">[\s\S]*?<\/script>/, `<script type="importmap">{ "imports": { "three": "${THREE_CDN}" } }</script>`)
+  .replace(/<script type="importmap">[\s\S]*?<\/script>\s*/, '')
   .replace(/<script type="module" src="[^"]*"><\/script>/, () => `${assetScript()}<script type="module">\n${js}</script>`)
   .trim();
 

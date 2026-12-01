@@ -16,23 +16,46 @@ const GLOW = { window: applyDetail(glow(0x6b5a3a, 0xffc46b), 'lattice'), lantern
 let manifest = null;
 const T = {};          // 模型名 → 模板（gltf 场景）
 export const assetStats = { count: 0, bytes: 0, ms: 0 };
-const src = rel => (typeof window !== 'undefined' && window.__ASSETS?.[rel]) || `assets/${rel}`;
+// 下载地址：单页版用内嵌的 data URL；网页版先从本站取，取不到再走 jsDelivr 的 GitHub 镜像（国内访问 github.io 不稳时）
+const MIRRORS = ['cdn', 'fastly', 'gcore'].map(h => `https://${h}.jsdelivr.net/gh/wangwei-ying/long@main/`);
+const sources = rel => {
+  const inline = typeof window !== 'undefined' && window.__ASSETS?.[rel];
+  return inline ? [inline] : [`assets/${rel}`, ...MIRRORS.map(m => `${m}assets/${rel}`)];
+};
+// 每个地址最多试两次，每次 40 秒超时
+async function fetchAsset(rel, as = 'arrayBuffer') {
+  let last = null;
+  for (const url of sources(rel)) for (let k = 0; k < 2; k++) {
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 40000);
+    try {
+      const res = await fetch(url, { signal: ctl.signal });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return await res[as]();
+    } catch (e) { last = e; await new Promise(r => setTimeout(r, 400 * (k + 1))); }
+    finally { clearTimeout(timer); }
+  }
+  throw new Error(`${rel}：${last?.name === 'AbortError' ? '下载超时' : last?.message || last}`);
+}
 
 export async function loadAssets(onProgress = () => {}) {
   const t0 = performance.now();
-  manifest = await (await fetch(src('manifest.json'))).json();
+  manifest = await fetchAsset('manifest.json', 'json');
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
   const names = Object.keys(manifest.assets);
-  let done = 0;
-  await Promise.all(names.map(async n => {
-    const res = await fetch(src(`models/${n}.glb`));
-    if (!res.ok) throw new Error(`模型 ${n} 加载失败（${res.status}）`);
-    const buf = await res.arrayBuffer();
-    assetStats.bytes += buf.byteLength;
-    T[n] = prepare(n, (await loader.parseAsync(buf, '')).scene);
-    onProgress(++done / names.length, n);
-  }));
+  let done = 0, next = 0;
+  // 同时最多下 6 个，免得网络不好时一下子全挤爆
+  const worker = async () => {
+    while (next < names.length) {
+      const n = names[next++];
+      const buf = await fetchAsset(`models/${n}.glb`);
+      assetStats.bytes += buf.byteLength;
+      try { T[n] = prepare(n, (await loader.parseAsync(buf, '')).scene); }
+      catch (e) { throw new Error(`models/${n}.glb 解析失败：${e.message}`); }
+      onProgress(++done / names.length, n);
+    }
+  };
+  await Promise.all(Array.from({ length: 6 }, worker));
   assetStats.count = names.length;
   assetStats.ms = Math.round(performance.now() - t0);
 }
