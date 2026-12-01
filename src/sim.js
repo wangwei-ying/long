@@ -11,6 +11,7 @@ import {
   EDU_MONTHS, OPERA_MONTHS, BLD_MAX_LEVEL, LV_MULT, UPGRADE, WEAVE_BATCH, WEAVE_MONTHS, CLOTH_OUT, BONUS_GOODS,
   MINE_MONTHS, MINE_YIELD, HERB_MONTHS, HERB_YIELD, SMELT_BATCH, SMELT_WOOD, SMELT_OUT, SMELT_MONTHS, BREW_BATCH, BREW_OUT, BREW_MONTHS,
   STAPLES, STAPLE_TAX, TAX_MONTHS, UNTAXED, CRIME, PADDY_MONTHS, PADDY_YIELD, WHEAT_MONTHS, WHEAT_YIELD,
+  COMMON_MAX, ELITE_MIN, ELITE_GRACE,
   MONUMENTS, MONUMENT_HAULERS, MONUMENT_TRIP, DAY_SECONDS, WORK_START, WORK_END, NIGHT_SHIFT, NIGHT_WALKERS, PAVED_SPEED,
   HORSE_NEED, HORSE_SPEED, TOOL_WEAR, TOOL_BONUS, TOOL_IRON, TOOL_WOOD, TOOL_OUT, TOOL_MONTHS,
   SEASON_NAMES, seasonGrowth,
@@ -206,7 +207,8 @@ export class Sim {
       else if (kind === 'pave') { this.w.road[this.w.idx(i, j)] = 2; roads = true; }
       else if (kind === 'roadblock') { this.w.block[this.w.idx(i, j)] = 1; roads = true; }
       else {
-        const b = this.w.placeBuilding(kind, i, j);
+        const b = this.w.placeBuilding(kind === 'manor' ? 'house' : kind, i, j);
+        if (kind === 'manor') b.elite = true;   // 宅邸：富户住的宅地
         this.initState(b);
         this.w.emit('build', b);
       }
@@ -300,6 +302,7 @@ export class Sim {
       const b = { ...o };
       const fresh = { id: b.id, type: b.type }; this.initState(fresh);
       for (const key of ['goods', 'stock', 'out', 'store']) if (fresh[key] && typeof fresh[key] === 'object' && b[key]) b[key] = { ...fresh[key], ...b[key] };
+      if (b.type === 'house' && b.level >= ELITE_MIN) b.elite = true;
       const merged = Object.assign(fresh, b, { outTo: null, haulOut: false, cartOut: false, porterOut: false, peddlers: 0, priestOut: false, tellerOut: false, scholarOut: false, actorOut: false, doctorOut: false, taxOut: false, copOut: false, watchOut: false, teamOut: false, masonOut: false, fireTeam: false, incoming: 0, haulers: 0, inbound: {} });
       W.buildings.set(merged.id, merged);
       for (const [x, y] of W.footprint(merged.i, merged.j, merged.size)) W.occ[W.idx(x, y)] = merged.id;
@@ -488,7 +491,17 @@ export class Sim {
     }
   }
 
-  nameOf(b) { return b.type === 'house' ? HOUSE_LEVELS[b.level].name : BUILDINGS[b.type].name; }
+  nameOf(b) { return b.type === 'house' ? (b.elite && !b.level ? '宅邸地' : HOUSE_LEVELS[b.level].name) : BUILDINGS[b.type].name; }
+  // 宅邸地能不能招来富户：城里有府邸、有水、风水到大宅的门槛
+  eliteReady(b) {
+    const out = [];
+    if (!this.w.isConnected(b)) out.push('道路未与官道连通');
+    if (!b.hasWater) out.push('需要水源（水井或临河）');
+    if ((b.fs ?? 0) < FENGSHUI_L5) out.push(`风水需达到 ${FENGSHUI_L5}（当前 ${(b.fs ?? 0).toFixed(1)}）`);
+    let common4 = false; for (const o of this.w.buildings.values()) if (o.type === 'house' && !o.elite && o.level >= COMMON_MAX) { common4 = true; break; }
+    if (!common4) out.push('城里要先有府邸（平民宅升到府邸）');
+    return out;
+  }
 
   // ---------- 灾害：火、年久失修、洪水 ----------
   updateHazards(b, dm) {
@@ -1233,6 +1246,7 @@ export class Sim {
     const l4 = need(b.pottery > 0, '需要陶器（陶窑 → 货栈 → 集市）') & need(b.fun, '需要说书人巡游（茶楼）') & need(b.fs >= FENGSHUI_L4, `风水需达到 ${FENGSHUI_L4}（当前 ${b.fs.toFixed(1)}）`);
     if (!l4) return [lv, out];
     lv = 4;
+    if (!b.elite) return [COMMON_MAX, []];   // 平民宅最高到府邸
     const kinds = stapleKinds(b);
     const l5 = need(b.silk > 0, '需要丝绸（桑园 → 丝坊 → 货栈 → 集市）') & need(b.health, '需要郎中行医（药圃 → 药铺）') & need(kinds >= 2, `需要两种主食（粟米、稻米、麦子任两种，现有 ${kinds} 种：河边建稻田、旱地建麦田）`) & need(b.fs >= FENGSHUI_L5, `风水需达到 ${FENGSHUI_L5}（当前 ${b.fs.toFixed(1)}）`);
     if (!l5) return [lv, out];
@@ -1252,7 +1266,7 @@ export class Sim {
   houseNeeds(b) {
     if (!this.w.hasAccess(b)) return ['两格内需要道路'];
     if (!this.w.isConnected(b)) return ['道路未与官道连通'];
-    if (b.level === 0) return ['等待移民入住'];
+    if (b.level === 0) return b.elite ? (this.eliteReady(b).length ? this.eliteReady(b) : ['等富户搬来']) : ['等待移民入住'];
     return this.houseEval(b)[1];
   }
 
@@ -1270,8 +1284,21 @@ export class Sim {
     b.health = b.healthUntil > this.t;
     let target;
     if (b.level === 0) target = 0;
-    else if (!this.w.isConnected(b)) target = 1;
+    else if (!this.w.isConnected(b)) target = b.elite ? 0 : 1;
     else target = this.houseEval(b)[0];
+    // 富户：条件不够大宅时不降成平民宅，而是陆续搬走（刚搬来几个月内不走）
+    if (b.elite && b.level >= ELITE_MIN && target < ELITE_MIN) {
+      b.evo = 0;
+      if (this.t < (b.grace ?? -1)) { b.icon = b.icon || '升'; return; }
+      b.icon = '衰'; b.down += dt;
+      if (b.down > 12) {
+        b.down = 0;
+        b.pop = Math.max(0, b.pop - Math.max(1, Math.ceil(b.pop * 0.2)));
+        if (this.t - (this.lastEliteMsg ?? -9) > 1) { this.lastEliteMsg = this.t; this.msg(`一户${HOUSE_LEVELS[b.level].name}的富户嫌这里不够体面，陆续搬走：${this.houseEval(b)[1][0] || ''}`, 'warn'); }
+        if (b.pop <= 0) { b.level = 0; this.fsDirty = true; this.w.emit('update', b); }
+      }
+      return;
+    }
     b.icon = b.level === 0 ? null : !b.hasWater ? '渴' : b.pop > 0 && staple(b) <= 0 ? '饥' : null;
     if (target > b.level) {
       b.down = 0; b.evo += dt;
@@ -1309,8 +1336,9 @@ export class Sim {
     const cands = [];
     for (const b of this.w.buildings.values()) {
       if (b.type !== 'house') continue;
-      const cap = b.level === 0 ? LOT_IMMIGRANTS : HOUSE_LEVELS[b.level].cap;
+      const cap = b.level === 0 ? (b.elite ? HOUSE_LEVELS[ELITE_MIN].cap : LOT_IMMIGRANTS) : HOUSE_LEVELS[b.level].cap;
       const vac = cap - b.pop - b.incoming;
+      if (b.elite && b.level === 0 && this.eliteReady(b).length) continue;   // 宅邸地条件不够，富户不来
       if (vac > 0 && !b.ill && this.w.isConnected(b)) cands.push([b, vac]);   // 闹疫病的人家没人敢搬进去
     }
     if (!cands.length) return;
@@ -1415,9 +1443,15 @@ export class Sim {
       if (wk.kind === 'immigrant') {
         if (tgt) {
           tgt.incoming = Math.max(0, tgt.incoming - wk.carry);
-          const cap = tgt.level === 0 ? LOT_IMMIGRANTS : HOUSE_LEVELS[tgt.level].cap;
+          const cap = tgt.level === 0 ? (tgt.elite ? HOUSE_LEVELS[ELITE_MIN].cap : LOT_IMMIGRANTS) : HOUSE_LEVELS[tgt.level].cap;
           tgt.pop = Math.min(cap, tgt.pop + wk.carry);
-          if (tgt.level === 0) { tgt.level = 1; W.emit('update', tgt); }
+          if (tgt.level === 0 && tgt.elite) {
+            // 富户带着家当搬来，直接住成大宅；几个月内等货郎、郎中上门
+            tgt.level = ELITE_MIN; tgt.grace = this.t + ELITE_GRACE;
+            Object.assign(tgt, { food: Math.max(tgt.food, 30), silk: Math.max(tgt.silk, 4), pottery: Math.max(tgt.pottery, 4), healthUntil: Math.max(tgt.healthUntil, this.t + 2), faithUntil: Math.max(tgt.faithUntil, this.t + 2), funUntil: Math.max(tgt.funUntil, this.t + 2) });
+            this.fsDirty = true; W.emit('update', tgt);
+            this.msg('一户富户搬进了宅邸，住成大宅', 'good');
+          } else if (tgt.level === 0) { tgt.level = 1; W.emit('update', tgt); }
         }
         wk.carry = 0; wk.dead = true;
         return;

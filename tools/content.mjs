@@ -93,7 +93,7 @@ const findSpot = (w, kind, pred = () => true) => {
   const { w, s } = fresh();
   run(s, 1);
   const h = B(w, 'house')[0];
-  Object.assign(h, { level: 5, pop: 30, food: 100, rice: 50, wheat: 50, pottery: 10, silk: 10, tea: 0, lacquer: 0, fish: 0, meat: 0, hasWater: true, faith: true, fun: true, health: true, edu: false, opera: false, fs: 6 });
+  Object.assign(h, { elite: true, level: 5, pop: 16, food: 100, rice: 50, wheat: 50, pottery: 10, silk: 10, tea: 0, lacquer: 0, fish: 0, meat: 0, hasWater: true, faith: true, fun: true, health: true, edu: false, opera: false, fs: 6 });
   check(s.houseEval(h)[0] === 5, '缺茶、漆器、教化、副食时停在大宅');
   check(s.houseEval(h)[1].some(t => /茶叶/.test(t)) && s.houseEval(h)[1].some(t => /书院/.test(t)), '「升级所需」写明缺茶叶、缺书院');
   Object.assign(h, { tea: 5, lacquer: 5, edu: true, fish: 5 });
@@ -391,7 +391,7 @@ const findSpot = (w, kind, pred = () => true) => {
   check(herbUsed > 0, `出诊用掉了草药 ${herbUsed} 份`);
   const c = B(w, 'house').find(x => x.healthUntil > s.t);
   check(!!c, '郎中看过的人家有一段时间受照看');
-  Object.assign(c, { level: 4, pop: 20, food: 100, rice: 30, silk: 5, pottery: 5, hasWater: true, faith: true, fun: true, fs: 6, healthUntil: -1 });
+  Object.assign(c, { elite: true, level: 4, pop: 20, food: 100, rice: 30, silk: 5, pottery: 5, hasWater: true, faith: true, fun: true, fs: 6, healthUntil: -1 });
   c.health = false;
   check(s.houseEval(c)[0] === 4 && s.houseEval(c)[1].some(t => /郎中/.test(t)), '府邸没有郎中照看升不了大宅');
   c.health = true;
@@ -636,7 +636,7 @@ const findSpot = (w, kind, pred = () => true) => {
   s.monthTick(); const t3 = s.last.tax;
   check(t3 === Math.round(20 * HOUSE_LEVELS[4].tax * 1.1), `三种主食：赋税多一成（${t1} → ${t3}）`);
   check(h.rice < 100 && h.wheat < 100 && h.food < 100, '三样主食都吃');
-  Object.assign(h, { level: 4, pop: 20, food: 100, rice: 0, wheat: 0, silk: 5, pottery: 5, hasWater: true, faith: true, fun: true, health: true, fs: 6 });
+  Object.assign(h, { elite: true, level: 4, pop: 20, food: 100, rice: 0, wheat: 0, silk: 5, pottery: 5, hasWater: true, faith: true, fun: true, health: true, fs: 6 });
   check(s.houseEval(h)[0] === 4 && s.houseEval(h)[1].some(t => /两种主食/.test(t)), '只有粟米的府邸升不了大宅');
   h.rice = 30;
   check(s.houseEval(h)[0] >= 5, '有了稻米可升大宅');
@@ -686,6 +686,47 @@ const findSpot = (w, kind, pred = () => true) => {
   for (let k = 0; k < 10; k++) { s.dayTime = 0.5; s.update(0.1); }
   check(farm.growth === 0.3 && /过冬/.test(farm.status), `冬月农田停长：${farm.status}`);
   check(s.seasonName === '冬', `日期旁显示季节（${s.seasonName}）`);
+}
+
+// 21. 两类住宅：平民宅最高到府邸、出工；宅邸招富户，大宅起步、不出工、人均税高、条件不够就搬走
+{
+  const { w, s } = fresh();
+  run(s, 1);
+  const h = B(w, 'house').find(x => x.level >= 1);
+  Object.assign(h, { level: 4, pop: 28, food: 100, rice: 50, wheat: 50, silk: 10, pottery: 10, tea: 10, lacquer: 10, fish: 10, meat: 10, milk: 10, hasWater: true, faith: true, fun: true, health: true, edu: true, opera: true, fs: 8 });
+  check(s.houseEval(h)[0] === 4 && !s.houseNeeds(h).length, '平民宅样样齐全也只到府邸');
+  // 宅邸地：条件不够富户不来
+  let sp = null; for (let j = 18; j < 32 && !sp; j++) for (let i = 4; i < 22 && !sp; i++) if (w.canPlace('manor', i, j).ok && w.hasAccess({ i, j, size: 1, type: 'house' })) sp = [i, j];
+  s.apply('manor', [sp]);
+  const m = B(w, 'house').find(x => x.elite);
+  check(!!m && m.level === 0 && s.nameOf(m) === '宅邸地', '划出宅邸地');
+  for (const o of B(w, 'house')) if (o !== m) { o.level = Math.min(o.level, 3); }
+  s.update(0.1);
+  check(s.houseNeeds(m).some(t => /府邸/.test(t)), `城里没有府邸，富户不来：${s.houseNeeds(m).join('；')}`);
+  // 风水、府邸都够了：富户搬来，直接是大宅
+  h.level = 4;
+  const fsBoost = () => { w.fengshui[w.idx(m.i, m.j)] = 6; w.water[w.idx(m.i, m.j)] = 2; };
+  let came = false;
+  for (let k = 0; k < 200 && !came; k++) { fsBoost(); s.updateHouse(m, 0.01); m.hasWater = true; if (!s.eliteReady(m).length) { s.immTimer = 0; s.update(0.1); } came = m.level >= 5; }
+  check(came && m.level === 5, `风水 4.5 以上、有府邸：富户搬来，住成大宅（${m.pop} 人）`);
+  // 富户不出工、人均赋税高
+  const pool0 = (() => { s.allocateLabor(); return s.workforce; })();
+  m.pop = 16; s.allocateLabor();
+  check(s.workforce === pool0, '富户不出工');
+  for (const o of B(w, 'house')) if (o !== m) o.pop = 0;
+  Object.assign(m, { taxUntil: 1e9, food: 50, rice: 0, wheat: 0, fish: 0, meat: 0, milk: 0, egg: 0, cloth: 0, iron: 0, wine: 0 });
+  s.monthTick();
+  check(s.last.tax === Math.round(16 * 2.6), `16 口的大宅月交 ${s.last.tax} 文（平民府邸 28 口约 ${Math.round(28 * 0.75)} 文）`);
+  // 条件不够：过了宽限期陆续搬走，不降成平民宅
+  Object.assign(m, { silk: 0, grace: -1, healthUntil: -1, pop: 16, down: 0 });
+  for (let k = 0; k < 40; k++) s.updateHouse(m, 1);
+  check(m.level === 5 && m.pop < 16, `缺丝绸、缺郎中：富户陆续搬走（剩 ${m.pop} 人），仍是大宅`);
+  for (let k = 0; k < 400 && m.pop > 0; k++) s.updateHouse(m, 1);
+  check(m.pop === 0 && m.level === 0, '全搬走了就空成宅邸地');
+  // 老存档：大宅以上的民居改成宅邸
+  const old = s.serialize(); const ob = old.buildings.find(b => b.type === 'house' && !b.elite); ob.level = 6; ob.pop = 20; delete ob.elite;
+  const w2 = new World(), s2 = new Sim(w2); s2.restore(JSON.parse(JSON.stringify(old)));
+  check(w2.buildings.get(ob.id).elite === true, '老存档里园第这类民居读进来算宅邸');
 }
 
 console.log(`\n${pass} 项通过，${fail} 项未通过`);

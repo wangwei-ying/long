@@ -27,7 +27,9 @@ export const BUILDINGS = {
   road:    { name: '道路', glyph: '路', cost: 4, size: 1, key: '1', drag: 'line',
              desc: '按住拖动铺路。步行者只沿道路行走，道路须与西侧官道相连。拖过河面就架石桥：每格 30 文另加石料 4（先建采石场）。' },
   house:   { name: '民居', glyph: '宅', cost: 12, size: 1, key: '2', drag: 'area',
-             desc: '划出宅地，须在道路两格内。移民入住成茅屋 →（水、粮）瓦舍 →（祭祀、风水 2.5）宅院 →（陶器、茶楼、风水 3.5）府邸 →（丝绸、郎中、两种主食、风水 4.5）大宅 →（茶、漆器、书院、副食、风水 5.5）园第 →（三种副食、三种主食、戏楼、风水 6.5）世家。瓦舍起买铁器、府邸起买酒和毛布，有了多交税。' },
+             desc: '平民宅：划出宅地，须在道路两格内。移民入住成茅屋 →（水、粮）瓦舍 →（祭祀、风水 2.5）宅院 →（陶器、茶楼、风水 3.5）府邸，平民宅最高到府邸。平民出工，城里的劳力都靠他们。瓦舍起买铁器、府邸起买酒和毛布，有了多交税。大宅、园第、世家要另划「宅邸」。' },
+  manor:   { name: '宅邸', glyph: '邸', cost: 80, size: 1, drag: 'area',
+             desc: '给富户划的宅地，须在道路两格内。城里有了府邸、这里有水、风水到 4.5，富户才会搬来，一来就是大宅（要丝绸、郎中、两种主食等），再往上是园第、世家。富户不出工，人口少，但人均赋税是平民的三四倍；条件不够时会陆续搬走。' },
   well:    { name: '水井', glyph: '井', cost: 30, size: 1, key: '3', radius: 3,
              desc: '为半径 3 格内的民居供水。紧邻河流的民居也能取水。' },
   farm:    { name: '农田', glyph: '田', cost: 60, size: 3, key: '4', workers: 6,
@@ -122,7 +124,7 @@ export const BUILDINGS = {
   clear:   { name: '拆除', glyph: '拆', cost: 2, size: 1, key: '9', drag: 'area',
              desc: '拖动框选，拆除建筑、道路或伐树。官道不可拆。' },
 };
-export const TOOL_ORDER = ['select', 'road', 'paddy', 'wheatfield', 'taxoffice', 'police', 'pave', 'roadblock', 'toolsmith', 'stable', 'house', 'well', 'farm', 'granary', 'market', 'temple', 'garden', 'clear',
+export const TOOL_ORDER = ['select', 'road', 'manor', 'paddy', 'wheatfield', 'taxoffice', 'police', 'pave', 'roadblock', 'toolsmith', 'stable', 'house', 'well', 'farm', 'granary', 'market', 'temple', 'garden', 'clear',
   'mulberry', 'silk', 'kiln', 'warehouse', 'teahouse', 'tradepost', 'firehouse', 'repair', 'levee',
   'fishery', 'meadow', 'pasture', 'pigsty', 'coop', 'textile', 'teagarden', 'grove', 'lacquer', 'lumber', 'quarry', 'mine', 'smithy', 'brewery', 'herbs', 'apothecary', 'academy', 'opera', 'dock', 'drumtower', 'wenmiao', 'pond', 'bamboo', 'rockery', 'lions', 'archway', 'pagoda'];
 // 工具栏分组（分隔线位置）
@@ -134,14 +136,17 @@ export const HOUSE_LEVELS = [
   { name: '瓦舍', cap: 12, tax: 0.3 },
   { name: '宅院', cap: 20, tax: 0.5 },
   { name: '府邸', cap: 28, tax: 0.75 },
-  { name: '大宅', cap: 36, tax: 1.1 },
-  { name: '园第', cap: 44, tax: 1.5 },
-  { name: '世家', cap: 52, tax: 2.0 },
+  // 以下三级是富户的宅邸：人少、不出工，人均赋税高
+  { name: '大宅', cap: 16, tax: 2.6 },
+  { name: '园第', cap: 20, tax: 3.6 },
+  { name: '世家', cap: 24, tax: 4.8 },
 ];
 export const MAX_LEVEL = HOUSE_LEVELS.length - 1;
+export const COMMON_MAX = 4, ELITE_MIN = 5;   // 平民宅最高到府邸；宅邸从大宅起
+export const ELITE_GRACE = 4;   // 富户刚搬来，几个月内条件不够也不走（等货郎送货）
 export const FENGSHUI_L4 = 3.5, FENGSHUI_L5 = 4.5, FENGSHUI_L6 = 5.5, FENGSHUI_L7 = 6.5;
 // 各级民居出工比例：寒门出工多，富户出工少
-export const WORK_SHARE = [0, 0.5, 0.5, 0.42, 0.32, 0.25, 0.2, 0.16];
+export const WORK_SHARE = [0, 0.5, 0.5, 0.42, 0.32, 0, 0, 0];   // 富户（大宅以上）不出工
 // 劳力分配优先级（数字小的先分到人）
 // 基础需求（粮、防火、集市、祭祀）先分到人，奢侈品作坊与书院戏楼最后
 export const LABOR_PRIORITY = { farm: 0, paddy: 0, wheatfield: 0, granary: 0, taxoffice: 1, police: 1, firehouse: 1, market: 1, temple: 1, repair: 2, teahouse: 2, mulberry: 2, silk: 2, kiln: 2, warehouse: 2, tradepost: 2,
@@ -323,10 +328,10 @@ export const STAGES = [
       { id: 'safety', text: '修建水龙局与营缮所', check: s => s.countType('firehouse') >= 1 && s.countType('repair') >= 1, progress: s => `${Math.min(1, s.countType('firehouse')) + Math.min(1, s.countType('repair'))}/2` },
     ] },
   { title: '繁华之志', done: '郡城繁华', doneText: '陶器丝绸流通四方，大宅门前车马往来，商队岁岁不绝。最后一步：茶香漆光，书声戏韵，让城中出几户园第世家。',
-    hint: '多建民居补人口与劳力；丝绸供上大宅，大宅还要药圃 → 药铺的郎中照看；建商栈，在「商队」里把多余的货卖出去。',
+    hint: '多建民居补人口与劳力；在风水 4.5 以上的地方划「宅邸」招富户，大宅要丝绸、郎中、两种主食；建商栈，在「商队」里把多余的货卖出去。',
     goals: [
       { id: 'pop3', text: '人口达到 600', check: s => s.population >= 600, progress: s => `${s.population}/600` },
-      { id: 'l5', text: '5 座民居升为大宅', level: 5, check: s => s.countHouses(5) >= 5, progress: s => `${s.countHouses(5)}/5` },
+      { id: 'l5', text: '5 座宅邸住进大宅富户', level: 5, check: s => s.countHouses(5) >= 5, progress: s => `${s.countHouses(5)}/5` },
       { id: 'trade', text: '商队贸易收入 1500 文', check: s => s.record.tradeIncome >= 1500, progress: s => `${Math.min(1500, s.record.tradeIncome)}/1500` },
       { id: 'gold', text: '铜钱积累到 10000', check: s => s.money >= 10000, progress: s => `${Math.floor(s.money)}/10000` },
     ] },
@@ -334,8 +339,8 @@ export const STAGES = [
     hint: '山脚种茶、建漆林漆坊；渔坊、牧场供上鱼肉；书院、戏楼沿街巡游；用池塘、假山、牌坊、宝塔把风水推到 5.5 以上。',
     goals: [
       { id: 'pop4', text: '人口达到 900', check: s => s.population >= 900, progress: s => `${s.population}/900` },
-      { id: 'l6', text: '4 座民居升为园第', level: 6, check: s => s.countHouses(6) >= 4, progress: s => `${s.countHouses(6)}/4` },
-      { id: 'l7', text: '1 座民居升为世家', level: 7, check: s => s.countHouses(7) >= 1, progress: s => `${s.countHouses(7)}/1` },
+      { id: 'l6', text: '4 座宅邸升为园第', level: 6, check: s => s.countHouses(6) >= 4, progress: s => `${s.countHouses(6)}/4` },
+      { id: 'l7', text: '1 座宅邸升为世家', level: 7, check: s => s.countHouses(7) >= 1, progress: s => `${s.countHouses(7)}/1` },
       { id: 'culture', text: '修建书院与戏楼', check: s => s.countType('academy') >= 1 && s.countType('opera') >= 1, progress: s => `${Math.min(1, s.countType('academy')) + Math.min(1, s.countType('opera'))}/2` },
     ] },
   { title: '千秋之志', done: '千秋名城', doneText: '鼓楼晨钟暮鼓，文庙弦歌不辍，漕船泊满码头。这座河谷新城已是千秋之业。',
@@ -343,7 +348,7 @@ export const STAGES = [
     goals: [
       { id: 'monument', text: '建成一座大工程（鼓楼或文庙）', check: s => s.monumentsDone() >= 1, progress: s => `${s.monumentsDone()}/1` },
       { id: 'pop5', text: '人口达到 1100', check: s => s.population >= 1100, progress: s => `${s.population}/1100` },
-      { id: 'l7b', text: '2 座民居升为世家', level: 7, check: s => s.countHouses(7) >= 2, progress: s => `${s.countHouses(7)}/2` },
+      { id: 'l7b', text: '2 座宅邸升为世家', level: 7, check: s => s.countHouses(7) >= 2, progress: s => `${s.countHouses(7)}/2` },
     ] },
 ];
 

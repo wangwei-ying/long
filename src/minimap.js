@@ -48,7 +48,7 @@ export class Minimap {
     }
     const blink = (performance.now() / 300 | 0) % 2;
     for (const b of W.buildings.values()) {
-      const col = b.type === 'house' ? COLOR.house[b.level || 0] : COLOR[b.type] || '#777';
+      const col = b.type === 'house' ? (b.elite && !b.level ? '#c8a040' : COLOR.house[b.level || 0]) : COLOR[b.type] || '#777';
       x.fillStyle = b.burning ? (blink ? '#ff5a1a' : '#ffd040') : col;
       x.fillRect(b.i * s + 0.6, b.j * s + 0.6, b.size * s - 1.2, b.size * s - 1.2);
     }

@@ -27,7 +27,7 @@ export class Tutorial {
         spot: () => { const h = houses().find(b => b.level >= 1) || houses()[0]; return h ? { i: h.i, j: h.j, size: 1 } : null; },
         check: () => { const b = W().buildings.get(g.ui.infoId); return !!b && b.type === 'house'; } },
       { title: '民居五级', manual: true,
-        text: '「宅院」不是一个按钮，而是民居升级的第三级：\n宅地 →（移民入住）茅屋 →（水、粮）瓦舍 →（祭祀、风水 2.5）宅院 →（陶器、茶楼、风水 3.5）府邸 →（丝绸、风水 4.5）大宅。\n缺了条件会慢慢退级，人也会搬走。' },
+        text: '「宅院」不是一个按钮，而是民居升级的第三级：\n宅地 →（移民入住）茅屋 →（水、粮）瓦舍 →（祭祀、风水 2.5）宅院 →（陶器、茶楼、风水 3.5）府邸。平民宅最高到府邸，城里的劳力都靠他们。\n大宅、园第、世家是富户住的：等有了府邸，在风水 4.5 以上的地方另划「宅邸」。\n缺了条件会慢慢退级，人也会搬走。' },
       { title: '修一座祠庙', tool: 'temple',
         text: '底部营造栏已展开「礼乐」，选「祠庙」（150 文），放在箭头处——要挨着道路。祭司会沿街巡游，路过的人家就有了信仰，这是升宅院的条件之一。',
         spot: () => { const hs = houses(); const [ci, cj] = this.helper?.centroid(hs) || [10, 24]; return near('temple', ci, cj + 4, 10); },
@@ -140,6 +140,8 @@ export class Advisor {
     this.tips = [
       { id: 'night', when: s => !s.isWorkTime() && s.t > 2.3, title: '天黑收工',
         text: '酉时一过，田地、作坊都收工歇息，祭司、货郎、说书人也回家，只有更夫和郎中照常上街。白天干得快些，一天下来产出不变。\n要赶工的作坊，点开详情把「班次」改成「昼夜两班」：产出多三成半，工钱多六成，火险也高。' },
+      { id: 'manor', when: () => all().some(b => b.type === 'house' && !b.elite && b.level >= 4) && !all().some(b => b.type === 'house' && b.elite), look: () => first(b => b.type === 'house' && !b.elite && b.level >= 4), title: '招富户',
+        text: '有了府邸，平民宅就到顶了。大宅、园第、世家要另划「宅邸」（在「居住」里）：选风水 4.5 以上、有水的地方，富户才肯来，一来就住成大宅。\n富户不出工、人口少，但人均赋税是平民的三四倍；条件不够（丝绸、郎中、两种主食……）会陆续搬走。' },
       { id: 'winter', when: s => Math.floor(s.t) % 12 === 9, title: '冬天要到了',
         text: '冬月、腊月、正月田里停长，粟、稻、桑、茶、牧草都要等开春；冬小麦还能慢慢长。其余月份长得快些，一年下来收成不变。\n入冬前粮仓要囤够三个月的粮：粮仓不够就多建或升级，也可以在「商队」里进口粮食。' },
       { id: 'tax', when: s => all().filter(b => b.type === 'house' && b.level > 0).length >= 8 && !of('taxoffice').length && s.t > 3, title: '派税吏收税',

@@ -1,5 +1,5 @@
 // 界面：顶栏数据、工具栏、建筑详情、目标、消息
-import { recipeText, MONUMENTS, BONUS_GOODS, FOODS, WARES, GOODS_PER_POP, SIDE_PER_POP, FOOD_PER_POP, HORSE_NEED, TOOL_BONUS, NIGHT_SHIFT, BLD_MAX_LEVEL, LV_MULT, MAX_LEVEL, ALL_GOODS, GOOD_NAME, SIDE_FOODS, SIDE_TAX, WANT_FROM, FENGSHUI_L6, FENGSHUI_L7, BUILDINGS, FENGSHUI, WX_OF, HOUSE_LEVELS, STAGES, FENGSHUI_L3, TRADE, DEADLINE_YEARS } from './config.js';
+import { recipeText, STAPLE_TAX, UNTAXED, MONUMENTS, BONUS_GOODS, FOODS, WARES, GOODS_PER_POP, SIDE_PER_POP, FOOD_PER_POP, HORSE_NEED, TOOL_BONUS, NIGHT_SHIFT, BLD_MAX_LEVEL, LV_MULT, MAX_LEVEL, ALL_GOODS, GOOD_NAME, SIDE_FOODS, SIDE_TAX, WANT_FROM, FENGSHUI_L6, FENGSHUI_L7, BUILDINGS, FENGSHUI, WX_OF, HOUSE_LEVELS, STAGES, FENGSHUI_L3, TRADE, DEADLINE_YEARS } from './config.js';
 import { flowLinks, CHAINS } from './flow.js';
 import { describeWx } from './fsview.js';
 
@@ -11,7 +11,7 @@ const TOOL_SVG = {
 };
 // 营造栏：常用工具直接摆出，建筑按类收进分类徽章，点开后向上展开
 const CATS = [
-  { id: 'live', name: '居住', tools: ['house', 'well'] },
+  { id: 'live', name: '居住', tools: ['house', 'manor', 'well'] },
   { id: 'food', name: '农商', tools: ['farm', 'paddy', 'wheatfield', 'granary', 'market', 'tradepost', 'dock'] },
   { id: 'gov', name: '吏治', tools: ['taxoffice', 'police'] },
   { id: 'herd', name: '牧渔', tools: ['meadow', 'pasture', 'pigsty', 'coop', 'stable', 'fishery'] },
@@ -27,7 +27,7 @@ const DIRECT = ['select', 'road', 'clear'];
 const PORTRAITS = [['house', 'house', 3], ['well', 'well', 0], ['garden', 'garden', 0], ['farm', 'farm', 0], ['granary', 'granary', 0], ['market', 'market', 0], ['tradepost', 'tradepost', 0],
   ['mulberry', 'mulberry', 0], ['silk', 'silk', 0], ['kiln', 'kiln', 0], ['warehouse', 'warehouse', 0], ['temple', 'temple', 0], ['teahouse', 'teahouse', 0],
   ['firehouse', 'firehouse', 0], ['repair', 'repair', 0], ['levee', 'levee', 0],
-  ...['textile', 'meadow', 'pigsty', 'coop', 'lumber', 'fishery', 'pasture', 'teagarden', 'grove', 'lacquer', 'quarry', 'mine', 'smithy', 'toolsmith', 'stable', 'brewery', 'herbs', 'apothecary', 'academy', 'opera', 'dock', 'pond', 'bamboo', 'rockery', 'lions', 'archway', 'pagoda'].map(t => [t, t, 0]), ...['paddy', 'wheatfield', 'taxoffice', 'police'].map(t => [t, t, 0]), ['drumtower', 'drumtower', 2], ['wenmiao', 'wenmiao', 2]];
+  ...['textile', 'meadow', 'pigsty', 'coop', 'lumber', 'fishery', 'pasture', 'teagarden', 'grove', 'lacquer', 'quarry', 'mine', 'smithy', 'toolsmith', 'stable', 'brewery', 'herbs', 'apothecary', 'academy', 'opera', 'dock', 'pond', 'bamboo', 'rockery', 'lions', 'archway', 'pagoda'].map(t => [t, t, 0]), ['manor', 'manor', 0], ...['paddy', 'wheatfield', 'taxoffice', 'police'].map(t => [t, t, 0]), ['drumtower', 'drumtower', 2], ['wenmiao', 'wenmiao', 2]];
 const QUALITY = { auto: ['自', '自动'], high: ['高', '高'], mid: ['中', '中'], low: ['低', '低'] };
 const PAINT = { oil: ['油', '油画'], ink: ['墨', '国画'], plain: ['实', '写实'] };
 
@@ -473,22 +473,22 @@ export class UI {
     const row = (k, v, cls = '') => rows.push(`<div class="row ${cls}"><span>${k}</span><b>${v}</b></div>`);
     if (b.type === 'house') {
       const L = HOUSE_LEVELS[b.level];
-      title = L.name;
-      sub = ['划定的宅地，等候移民', '简陋茅屋', '粉墙瓦舍', '体面宅院', '两层楼的府邸', '有园有池的大宅', '亭台池馆的园第', '石狮把门、重檐金脊的世家'][b.level];
-      row('居民', `${b.pop} / ${b.level ? L.cap : 6}`);
+      title = b.elite ? (b.level ? `${L.name} · 宅邸` : '宅邸地') : L.name;
+      sub = b.elite && !b.level ? '给富户划的宅地：城里有府邸、这里有水、风水到 4.5，富户才搬来，一来就住成大宅' : ['划定的宅地，等候移民', '简陋茅屋', '粉墙瓦舍', '体面宅院', '两层楼的府邸', '有园有池的大宅', '亭台池馆的园第', '石狮把门、重檐金脊的世家'][b.level] + (b.elite ? '（富户不出工，人均赋税高）' : b.level ? '（平民宅，出工）' : '');
+      if (b.level || !b.elite) row('居民', `${b.pop} / ${b.level ? L.cap : 6}`);
       if (b.incoming) row('正在迁入', `${b.incoming} 人`);
       // 家中物品：存量、够吃 / 够用几个月（毛布、铁器、米酒是锦上添花，有了多交税）
       const kinds = ['food', 'rice', 'wheat'].filter(g => b[g] > 0).length || 1;   // 主食按几样分着吃
       const uses = [...['food', 'rice', 'wheat'].map(g => [g, FOOD_PER_POP / kinds, g === 'food' ? 1 : b.level >= 4 ? 4 : 9]), ...['fish', 'meat', 'milk', 'egg'].map(g => [g, SIDE_PER_POP, WANT_FROM[g]]), ...Object.entries(GOODS_PER_POP).map(([g, r]) => [g, r, WANT_FROM[g]])];
       const inv = uses.filter(([g, , lv]) => b.level >= lv || b[g] >= 1).map(([g, r]) => {
-        const n = Math.floor(b[g] || 0), mo = b.pop ? (b[g] || 0) / (b.pop * r) : 0, bonus = BONUS_GOODS[g] || SIDE_FOODS.includes(g) || (['rice', 'wheat'].includes(g) && !(b.level >= 6 || (b.level >= 4 && kinds < 2)));   // 稻麦：世家前、或已有两种主食时，缺了不算缺
+        const n = Math.floor(b[g] || 0), mo = b.pop ? (b[g] || 0) / (b.pop * r) : 0, bonus = BONUS_GOODS[g] || SIDE_FOODS.includes(g) || (['rice', 'wheat'].includes(g) && !(b.elite && (b.level >= 6 || kinds < 2)));   // 稻麦只有富户才非要不可   // 稻麦：世家前、或已有两种主食时，缺了不算缺
         return `<span class="inv ${n <= 0 ? (bonus ? 'opt' : 'bad') : mo < 1 ? 'warn' : ''}"><b>${GOOD_NAME[g]}</b>${n}<small>${n <= 0 ? (bonus ? '无（有了多交税）' : '缺') : mo >= 9 ? '充足' : `够 ${mo.toFixed(1)} 月`}</small></span>`;
       }).join('');
       if (inv) rows.push(`<div class="invgrid"><span class="ilabel">家中物品</span>${inv}</div>`);
       row('水源', b.hasWater ? (this.world.water[this.world.idx(b.i, b.j)] === 2 ? '水井' : '河水') : '无', b.hasWater ? 'ok' : 'bad');
-      row('信仰', b.faith ? '已满足' : '无', b.faith ? 'ok' : 'bad');
+      if (b.level) row('信仰', b.faith ? '已满足' : '无', b.faith ? 'ok' : 'bad');
       const taxed = b.taxUntil > this.sim.t;
-      row('税吏', taxed ? `${Math.ceil(b.taxUntil - this.sim.t)} 个月内登过门，足额交税` : '半年没登门：只交四成税', taxed ? 'ok' : 'bad');
+      if (b.level) row('税吏', taxed ? `${Math.ceil(b.taxUntil - this.sim.t)} 个月内登过门，足额交税` : '半年没登门：只交四成税', taxed ? 'ok' : 'bad');
       if (b.robbedUntil > this.sim.t) row('治安', '刚遭了贼！细软丢了一半', 'bad');
       else if (b.level >= 2) row('盗贼隐患', `${Math.round(b.crime || 0)}%${(b.crime || 0) > 70 ? '（快招贼了，建巡检司）' : ''}`, (b.crime || 0) > 70 ? 'bad' : '');
       if (b.ill) row('疫病', `染病中：每月折损人口，会传给邻居（郎中能治）`, 'bad');
@@ -501,8 +501,11 @@ export class UI {
       if (wx) row('五行', describeWx(wx), wx.delta > 0 ? 'ok' : wx.delta < 0 ? 'bad' : '');
       const sideN = b.level >= WANT_FROM.fish ? SIDE_FOODS.filter(f => b[f] > 0).length : 0;
       const warm = Object.entries(BONUS_GOODS).reduce((a, [g, t]) => a + (b.level >= WANT_FROM[g] && b[g] > 0 ? t : 0), 0);
-      row('每月赋税', `${Math.round(b.pop * L.tax * (1 + SIDE_TAX * sideN + warm))} 文${sideN || warm ? `（加成 +${Math.round((SIDE_TAX * sideN + warm) * 100)}%）` : ''}`);
+      const stapleN = ['food', 'rice', 'wheat'].filter(g => b[g] > 0).length, plus = SIDE_TAX * sideN + warm + STAPLE_TAX * Math.max(0, stapleN - 1);
+      if (b.level) row('每月赋税', `${Math.round(b.pop * L.tax * (1 + plus) * (taxed ? 1 : UNTAXED))} 文${plus ? `（加成 +${Math.round(plus * 100)}%）` : ''}${taxed ? '' : '（税吏没登门，只收四成）'}`, taxed ? '' : 'bad');
       const needs = this.sim.houseNeeds(b);
+      if (b.elite && b.level >= 5 && this.sim.houseEval(b)[0] < 5) rows.push(`<div class="needs"><span>${this.sim.t < (b.grace ?? -1) ? `富户刚搬来，${Math.ceil(b.grace - this.sim.t)} 个月内等货郎、郎中上门` : '条件不够大宅：富户正在陆续搬走'}</span></div>`);
+      if (!b.elite && b.level === 4) rows.push('<div class="needs ok">平民宅已到最高（府邸）。大宅、园第、世家要在风水 4.5 以上的地方另划「宅邸」，招富户来住。</div>');
       if (b.level < MAX_LEVEL && needs.length) rows.push(`<div class="needs"><span>升级所需</span><ul>${needs.map(n => `<li>${n}</li>`).join('')}</ul></div>`);
       if (b.level === MAX_LEVEL) rows.push(`<div class="needs ok">已达最高等级</div>`);
     } else if (b.type === 'ruin') {

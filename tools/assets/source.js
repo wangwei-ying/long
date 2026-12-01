@@ -409,6 +409,22 @@ function makeLot() {
   return finish(g);
 }
 
+// 宅邸地：石板铺地、四角矮墙、朱漆门框，等富户来盖宅子
+function makeManorLot() {
+  const g = new THREE.Group();
+  box(g, 0.86, 0.02, 0.86, M.paving, 0, 0, 0);
+  for (const [x, z, w, d] of [[-0.3, -0.4, 0.26, 0.05], [0.3, -0.4, 0.26, 0.05], [-0.4, -0.3, 0.05, 0.26], [0.4, -0.3, 0.05, 0.26], [-0.4, 0.3, 0.05, 0.26], [0.4, 0.3, 0.05, 0.26]]) {
+    box(g, w, 0.1, d, M.plaster, x, 0.02, z); box(g, w + 0.03, 0.025, d + 0.03, M.tile, x, 0.12, z);
+  }
+  for (const x of [-0.17, 0.17]) box(g, 0.04, 0.34, 0.04, M.timber, x, 0.02, 0.42);
+  box(g, 0.42, 0.04, 0.05, M.timber, 0, 0.34, 0.42);
+  box(g, 0.2, 0.06, 0.01, M.lacquerBlack, 0, 0.27, 0.446); box(g, 0.14, 0.03, 0.004, M.ridgeGold, 0, 0.285, 0.452);
+  for (const x of [-0.25, 0.25]) stoneLion(g, x, 0.02, 0.36);
+  for (const [x, z] of [[-0.2, -0.15], [0.2, 0.0], [-0.05, 0.15]]) box(g, 0.012, 0.14, 0.012, M.wood, x, 0.02, z);
+  box(g, 0.08, 0.04, 0.004, M.clothRed, -0.16, 0.14, -0.15);
+  return finish(g);
+}
+
 function makeHut() {
   const g = new THREE.Group();
   box(g, 0.54, 0.3, 0.42, M.earth, 0, 0, -0.04);
@@ -2058,6 +2074,7 @@ export function makeBuilding(type, level = 0, size = 1) {
     case 'mine': return makeMine();
     case 'quarry': return makeQuarry();
     case 'toolsmith': return makeToolsmith();
+    case 'manor': return makeManorLot();
     case 'paddy': return makePaddy();
     case 'wheatfield': return makeWheatfield();
     case 'taxoffice': return makeTaxoffice();

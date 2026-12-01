@@ -647,7 +647,7 @@ ${BRUSH_GLSL}`)
   addBuilding(b, animate = false) {
     const old = this.buildingMeshes.get(b.id);
     if (old) { this.scene.remove(old.group); this.release(old); }
-    const g = makeBuilding(b.type, b.level || 0, b.size, { instanced: true });
+    const g = makeBuilding(b.type === 'house' && b.elite && !b.level ? 'manor' : b.type, b.level || 0, b.size, { instanced: true });   // 空的宅邸地用自己的模型
     const cx = b.i + b.size / 2, cz = b.j + b.size / 2;
     g.position.set(cx - N / 2, Math.max(-0.02, this.world.heightAt(cx, cz)), cz - N / 2);
     if (b.type === 'house') g.rotation.y = this.houseFacing(b);
