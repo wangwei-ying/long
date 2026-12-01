@@ -85,3 +85,16 @@ node tools/content.mjs         # 48 项新内容检查：副食、茶漆、园�
 - 一座建筑里的零件按材质合并；同一座建筑里的叶丛合成一个实例网格一次画完
 - 工人、动物、车前水牛的腿只在拉近时画；远景路上的人和牲口不投影
 - 阴影每 3 帧更新一次；画质「自动」按帧率调渲染分辨率
+
+## Blender 民居试点
+
+8 级民居的主体改用 Blender 烘焙的模型（`assets/houses/house0～7.glb`）。造型沿用程序建模，在 Blender 里重做材质（瓦垄、木纹、夯土、砖缝、粉墙泥渍、彩画、笔触），连同环境光遮蔽、法线一起烘进每级一张图集；一户只剩一个主体网格加灯窗，远处换成减面 70% 的低模。院里的树、鸡狗照旧由代码生成；窗户、灯笼仍是会发光的材质。
+
+- 游戏里「画面 → 民居模型」可在 Blender 与程序建模之间切换对比；模型加载失败会自动退回程序建模
+- 重新生成：
+  ```bash
+  node tools/blender/export_houses.mjs                       # 导出几何与材质信息到 tools/blender/.cache/
+  python -m pip install bpy==5.1.2                           # Blender 的 Python 版（需 Python 3.13），装一次
+  python tools/blender/bake_houses.py                        # 烘焙并导出 assets/houses/*.glb（8 级约 2.5 分钟）
+  ```
+- 单页发布版（`dist/index.html`）把模型内嵌成 data URL

@@ -10,6 +10,7 @@ import { flowLinks } from './flow.js';
 import { fengshuiPreview } from './fsview.js';
 import { Tutorial } from './tutorial.js';
 import { Minimap } from './minimap.js';
+import { loadHouseArt, houseArt } from './houseart.js';
 import { BUILDINGS, TOOL_ORDER, N, START_MONEY } from './config.js';
 
 const SAVE_KEY = 'jiangshan-save-v2';
@@ -361,4 +362,6 @@ class Game {
   }
 }
 
+// 先加载 Blender 烘焙的民居模型；失败就退回程序建模
+try { await loadHouseArt(); } catch (e) { houseArt.error = String(e); houseArt.levels = null; console.warn('民居模型加载失败，改用程序建模', e); }
 window.game = new Game();

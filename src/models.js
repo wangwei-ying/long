@@ -1,6 +1,7 @@
 // 程序化建模：民居三级、水井、农田、粮仓、集市、祠庙、园林、步行者
 import * as THREE from 'three';
 import { applyDetail as D } from './materials.js';
+import { houseArt, useBakedHouses, LOD_DIST } from './houseart.js';
 import { rectRoof, polyRoof, mergeGeos, tubeGeo } from './roofs.js';
 import { foliageSprite, mergeSprites } from './trees.js';
 
@@ -1391,9 +1392,27 @@ function makeClanHouse() {
   return finish(g);
 }
 
+// 民居主体换成 Blender 烘焙的模型：保留叶团、动物（照旧由代码生成），近景用主体、远景用减面版
+function bakedHouse(g, level) {
+  const A = houseArt.levels[level];
+  for (const c of [...g.children]) if (c.isMesh && !c.userData.sprite) g.remove(c);
+  const lod = new THREE.LOD();
+  const hi = new THREE.Group();
+  const main = new THREE.Mesh(A.main, A.mat); main.castShadow = main.receiveShadow = true; hi.add(main);
+  for (const gl of A.glow) hi.add(new THREE.Mesh(gl.geo, M[gl.key] || M.window));
+  const lo = new THREE.Mesh(A.lod, A.mat); lo.castShadow = lo.receiveShadow = true;
+  lod.addLevel(hi, 0); lod.addLevel(lo, LOD_DIST);
+  g.add(lod);
+  g.userData.baked = true;
+  return g;
+}
+
 export function makeBuilding(type, level = 0, size = 1) {
   switch (type) {
-    case 'house': return [makeLot, makeHut, makeTileHouse, makeCourtyard, makeMansion, makeGrandHouse, makeGardenEstate, makeClanHouse][level]();
+    case 'house': {
+      const g = [makeLot, makeHut, makeTileHouse, makeCourtyard, makeMansion, makeGrandHouse, makeGardenEstate, makeClanHouse][level]();
+      return useBakedHouses() ? bakedHouse(g, level) : g;
+    }
     case 'fishery': return makeFishery();
     case 'meadow': return makeMeadow();
     case 'pigsty': return makePigsty();
