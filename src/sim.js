@@ -11,7 +11,7 @@ import {
   EDU_MONTHS, OPERA_MONTHS, BLD_MAX_LEVEL, LV_MULT, UPGRADE, WEAVE_BATCH, WEAVE_MONTHS, CLOTH_OUT, BONUS_GOODS,
   MINE_MONTHS, MINE_YIELD, HERB_MONTHS, HERB_YIELD, SMELT_BATCH, SMELT_WOOD, SMELT_OUT, SMELT_MONTHS, BREW_BATCH, BREW_OUT, BREW_MONTHS,
   STAPLES, STAPLE_TAX, TAX_MONTHS, UNTAXED, CRIME, PADDY_MONTHS, PADDY_YIELD, WHEAT_MONTHS, WHEAT_YIELD,
-  COMMON_MAX, ELITE_MIN, ELITE_GRACE,
+  COMMON_MAX, ELITE_MIN, ELITE_GRACE, LABOR_CATS, LABOR_CAT_OF, LABOR_REACH, STALL_MONTHS,
   MONUMENTS, MONUMENT_HAULERS, MONUMENT_TRIP, DAY_SECONDS, WORK_START, WORK_END, NIGHT_SHIFT, NIGHT_WALKERS, PAVED_SPEED,
   HORSE_NEED, HORSE_SPEED, TOOL_WEAR, TOOL_BONUS, TOOL_IRON, TOOL_WOOD, TOOL_OUT, TOOL_MONTHS,
   SEASON_NAMES, seasonGrowth,
@@ -99,6 +99,8 @@ export class Sim {
     this.regrow = [];      // 砍过的树：[格子, 长回来的时间, 树种]
     this.dayTime = 0.3;    // 一天里的时刻（0 子夜，0.5 正午）
     this.toolsOk = false;  // 上月工具够不够用
+    this.laborPrio = {};   // 玩家设的用工优先：行业 → 'high' / 'low'
+    this.laborDist = null; this.laborDistAt = -1;
     this.nextBoat = null;
   }
   get deadlineT() { return DEADLINE_YEARS * 12; }
@@ -277,7 +279,7 @@ export class Sim {
     const W = this.w;
     const roads = []; for (let k = 0; k < W.road.length; k++) if (W.road[k]) roads.push(k);
     return {
-      v: 5, N: W.N, regrow: this.regrow, nextBoat: this.nextBoat, dayTime: this.dayTime, toolsOk: this.toolsOk,
+      v: 5, N: W.N, laborPrio: this.laborPrio, regrow: this.regrow, nextBoat: this.nextBoat, dayTime: this.dayTime, toolsOk: this.toolsOk,
       paved: [...W.road.keys()].filter(k => W.road[k] === 2), blocks: [...W.block.keys()].filter(k => W.block[k]), seed: W.seed, money: this.money, t: this.t, stage: this.stage, goalsDone: [...this.goalsDone],
       record: this.record, trade: this.trade, history: this.history || [], cur: this.cur, nextCaravan: this.nextCaravan, floodComing: this.floodComing, debtMonths: this.debtMonths, won: this.won, over: this.over,
       nextId: W.nextId, roads, trees: Array.from(W.tree).join(''),
@@ -295,7 +297,7 @@ export class Sim {
     this.regrow = (d.regrow || []).map(([k, at, kind]) => [map(k), at, kind]);
     for (const k of d.paved || []) W.road[map(k)] = 2;
     W.block.fill(0); for (const k of d.blocks || []) W.block[map(k)] = 1;
-    this.dayTime = d.dayTime ?? 0.3; this.toolsOk = !!d.toolsOk;
+    this.dayTime = d.dayTime ?? 0.3; this.toolsOk = !!d.toolsOk; this.laborPrio = d.laborPrio || {}; this.laborDist = null;
     W.occ.fill(-1);
     W.buildings.clear();
     for (const o of d.buildings) {
@@ -364,7 +366,14 @@ export class Sim {
         }
       }
       if (b.paused && !b.burning) { b.icon = '停工'; b.status = '已停工（在详情里把工人调回来）'; b.active = false; }
-      else if (b.resting && !b.burning) { b.status = '夜里收工歇息（卯时开工；详情里可改成昼夜两班）'; b.active = false; if (b.icon === '缺工') b.icon = null; }
+      else if (b.noLabor && !b.burning) { b.icon = '缺工'; b.status = `附近没有住人的平民宅，招不到工（工人最远走 ${LABOR_REACH} 步上工，现在 ${Number.isFinite(b.laborSteps) ? b.laborSteps : '走不到'}）`; b.active = false; }
+      // 停工待料的时长：断料、满仓、田里过冬、大工程备料
+      if (BUILDINGS[b.type]?.workers) {
+        const stuck = b.icon === '断料' || b.icon === '满仓' || /过冬|备料/.test(b.status || '');
+        b.stallT = stuck ? (b.stallT || 0) + dm : 0;
+        if (b.lent && stuck) b.status += `（停工待料，${b.lent} 名工人先调去别处）`;
+      }
+      if (b.resting && !b.burning && !b.paused && !b.noLabor) { b.status = '夜里收工歇息（卯时开工；详情里可改成昼夜两班）'; b.active = false; if (b.icon === '缺工') b.icon = null; }
     }
     this.doomed = [];
     for (const b of this.w.buildings.values()) this.updateHazards(b, dm);
@@ -378,6 +387,26 @@ export class Sim {
   }
 
   // 劳力：各户按等级出工，按优先级分到各作坊；每座建筑的产出按在岗比例计
+  // 上工路程：从住了人的平民宅沿路走，每段路离最近的平民宅几步（多源广度优先）
+  computeLaborDist() {
+    const W = this.w, dist = new Int16Array(W.N * W.N).fill(-1), q = [];
+    for (const h of W.buildings.values()) {
+      if (h.type !== 'house' || h.elite || !h.level || !(h.pop > 0)) continue;
+      for (const k of W.roadsNear(h, 2)) if (dist[k] < 0) { dist[k] = 0; q.push(k); }
+    }
+    for (let qi = 0; qi < q.length; qi++) {
+      const k = q[qi];
+      for (const n of W.roadNeighbors(k)) if (dist[n] < 0) { dist[n] = dist[k] + 1; q.push(n); }
+    }
+    this.laborDist = dist; this.laborDistAt = this.t;
+  }
+  laborSteps(b) {
+    if (!this.laborDist || Math.abs(this.t - this.laborDistAt) > 0.25) this.computeLaborDist();
+    let best = Infinity;
+    for (const k of this.w.roadsNear(b)) { const d = this.laborDist[k]; if (d >= 0 && d < best) best = d; }
+    return best;
+  }
+  setLaborPrio(cat, v) { if (v === 'high' || v === 'low') this.laborPrio[cat] = v; else delete this.laborPrio[cat]; }
   allocateLabor() {
     let pop = 0, pool = 0;
     const jobs = [];
@@ -385,10 +414,18 @@ export class Sim {
       if (b.type === 'house') { pop += b.pop; pool += b.pop * WORK_SHARE[b.level]; continue; }
       const base = BUILDINGS[b.type].workers || 0;
       const done = MONUMENTS[b.type] && b.stage >= 3;   // 大工程建成后工匠散了
-      const need = base && !done ? Math.min(this.maxWorkers(b), b.want ?? Infinity) : 0;
-      b.need = need; b.staff = 0; b.eff = base ? 0 : 1; b.resting = false;
+      let need = base && !done ? Math.min(this.maxWorkers(b), b.want ?? Infinity) : 0;
       b.paused = !!base && b.want === 0;
-      if (need && !b.burning && this.w.isConnected(b)) jobs.push(b);
+      // 停工待料太久：留一人看守，其余先调去别处
+      b.lent = 0;
+      if (need > 1 && (b.stallT || 0) > STALL_MONTHS) { b.lent = need - 1; need = 1; }
+      b.need = need; b.staff = 0; b.eff = base ? 0 : 1; b.resting = false;
+      // 上工路程：40 步内没有住人的平民宅，招不到工
+      b.noLabor = false;
+      if (need && !b.burning && this.w.isConnected(b)) {
+        b.laborSteps = this.laborSteps(b);
+        if (b.laborSteps > LABOR_REACH) b.noLabor = true; else jobs.push(b);
+      }
     }
     pool = Math.floor(pool);
     // 大工程还缺的料：出这种料的作坊优先分到工人
@@ -398,7 +435,8 @@ export class Sim {
       for (const g in PRODUCERS) if (this.reserved(g) > this.storageStock(g)) PRODUCERS[g].forEach(t => urgent.add(t));
       this.urgentTypes = urgent;
     }
-    const prio = b => this.urgentTypes.has(b.type) ? 1.5 : (LABOR_PRIORITY[b.type] ?? 9);
+    // 玩家在账簿里设的行业优先 > 大工程缺料的作坊 > 默认顺序
+    const prio = b => { const p = this.laborPrio[LABOR_CAT_OF[b.type]]; return p === 'high' ? -1 + (LABOR_PRIORITY[b.type] ?? 9) * 0.01 : p === 'low' ? 20 + (LABOR_PRIORITY[b.type] ?? 9) * 0.01 : this.urgentTypes.has(b.type) ? 1.5 : (LABOR_PRIORITY[b.type] ?? 9); };
     jobs.sort((a, b) => prio(a) - prio(b) || a.id - b.id);
     let left = pool, demand = 0;
     for (const b of jobs) {

@@ -218,6 +218,10 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
 #info .srow .mini { padding: 1px 5px; font-size: 11.5px; }
 #info .srow .mini[aria-pressed="true"] { background: var(--indigo); color: var(--gold-hi); }
 #info .srow .scap { width: 2.4em; flex: none; text-align: center; font-variant-numeric: tabular-nums; }
+#ledger .lpbtns { white-space: nowrap; }
+#ledger .lp { padding: 1px 6px; font-size: 11.5px; }
+#ledger .lp[aria-pressed="true"] { background: var(--indigo); color: var(--gold-hi); }
+#ledger .muted { color: var(--muted); }
 #info .ctl .mini[aria-pressed="true"] { background: var(--indigo); color: var(--gold-hi); }
 .ctl-note { margin: 2px 0 4px; font-size: 11.5px; color: var(--muted); line-height: 1.5; }
 .side p, .side .note { margin: 6px 0; font-size: 12px; color: var(--muted); }
@@ -325,6 +329,17 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
 .chain b { color: var(--indigo); font-weight: 600; padding: 1px 10px; background: rgba(36, 52, 78, .07); clip-path: polygon(5px 0, calc(100% - 5px) 0, 100% 50%, calc(100% - 5px) 100%, 5px 100%, 0 50%); }
 .keys { display: grid; grid-template-columns: auto 1fr; gap: 5px 14px; font-size: 13px; color: var(--muted); }
 .keys kbd { color: var(--indigo); font: 12px var(--font-body); padding: 1px 7px; border-bottom: 1px solid rgba(36, 52, 78, .35); justify-self: start; }
+.esc-card { width: min(440px, 100%); }
+.esc-card .primary { margin-top: 4px; }
+.esc-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
+.esc-save-note { margin: 8px 0 0 !important; text-align: center; color: var(--muted) !important; font-size: 12.5px; min-height: 1em; }
+.esc-set { display: grid; gap: 2px; }
+.erow { display: flex; align-items: center; width: 100%; padding: 7px 10px; border: 0; background: rgba(36, 52, 78, .05); cursor: pointer; color: var(--ink); font: 14px/1.2 var(--font-body); text-align: left; }
+.erow:hover { background: rgba(36, 52, 78, .12); }
+.erow b { margin-left: auto; font-weight: 600; color: var(--indigo); font-size: 13px; }
+.esc-grid .secondary:disabled { opacity: .45; cursor: default; filter: grayscale(.6); }
+.esc-danger { margin-top: 18px !important; background: linear-gradient(180deg, #6b3a2e, #43221a) !important; }
+.esc-danger.confirm { background: linear-gradient(180deg, #bd472f, #8e281b) !important; color: #f8ead0 !important; }
 .load-msg { margin: 14px 0 0; text-align: center; color: var(--indigo); font-size: 13px; min-height: 1em; }
 .primary, .secondary { display: block; width: 100%; border: 0; cursor: pointer; clip-path: polygon(14px 0, calc(100% - 14px) 0, 100% 50%, calc(100% - 14px) 100%, 14px 100%, 0 50%); transition: filter .15s; }
 .primary { margin-top: 20px; padding: 11px; background: linear-gradient(180deg, #bd472f, #8e281b); color: #f8ead0; font: 20px/1.2 var(--font-plaque); letter-spacing: .3em; }
@@ -438,6 +453,7 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
     </div>
   </header>
   <nav id="dock" aria-label="功能">
+    <div class="dk"><button class="md" id="opt-menu" aria-label="菜单" data-tip="菜单|暂停、存档读档、设置（Esc）"><svg class="i" viewBox="0 0 24 24"><path d="M4.5 6.5h15M4.5 12h15M4.5 17.5h15"/></svg></button><span>菜单</span></div>
     <div class="dk"><button class="md" id="opt-ledger" aria-label="账簿" data-tip="账簿|每月收支、货物产销、劳力去向"><svg class="i" viewBox="0 0 24 24"><path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5z"/><path d="M5 19.5A1.5 1.5 0 0 0 6.5 21H19v-3M9 7h6M9 10.5h6"/></svg></button><span>账簿</span></div>
     <div class="dk"><button class="md" id="opt-trade" aria-label="商队" data-tip="商队|设定商队买卖哪些货"><svg class="i" viewBox="0 0 24 24"><path d="M3 17.5h18l-2.6 3.5H5.6z"/><path d="M12 3v14.5M12 4.5c3.6 2.6 5.8 6.4 5.8 10.5H12M12 7c-2.6 1.8-4.4 4.6-4.6 8H12"/></svg></button><span>商队</span></div>
     <div class="dk"><button class="md" id="opt-help" aria-label="手册" data-tip="营城手册|玩法、风水、五行、产业"><svg class="i" viewBox="0 0 24 24"><path d="M7 4h11.5A1.5 1.5 0 0 1 20 5.5V7H7"/><path d="M7 4a1.8 1.8 0 0 0-1.8 1.8v12.4a1.8 1.8 0 1 0 3.6 0V7"/><path d="M8.8 20H18.5a1.5 1.5 0 0 0 1.5-1.5V7M11.5 11h5.5M11.5 14.5h5.5"/></svg></button><span>手册</span></div>
@@ -554,7 +570,7 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
         <kbd>右键拖动 / WASD</kbd><span>平移视角</span>
         <kbd>滚轮</kbd><span>缩放</span>
         <kbd>Q / E · R / F</kbd><span>旋转 · 俯仰</span>
-        <kbd>1–9 · Esc · 空格</kbd><span>选工具 · 取消 · 暂停</span>
+        <kbd>1–9 · Esc · 空格</kbd><span>选工具 · 取消 / 菜单 · 暂停</span>
         <kbd>触屏</kbd><span>单指建造或平移，双指缩放平移</span>
       </div>
       <p id="load-msg" class="load-msg">正在加载模型…</p>
@@ -565,6 +581,38 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
     </div>
   </div>
 
+
+  <div id="esc" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="esc-title">
+    <div class="card esc-card">
+      <div class="head"><div class="seal">歇</div><div><h2 id="esc-title">暂 歇</h2><p class="tag" id="esc-tag"></p></div></div>
+      <button class="primary" id="esc-resume">继 续 营 城</button>
+      <div class="esc-grid">
+        <button class="secondary" id="esc-save">存档</button>
+        <button class="secondary" id="esc-load">读取存档</button>
+        <button class="secondary" id="esc-help">营城手册</button>
+        <button class="secondary" id="esc-ledger">账簿</button>
+        <button class="secondary" id="esc-tut">新手教程</button>
+        <button class="secondary" id="esc-ai">AI 自动经营</button>
+      </div>
+      <p class="esc-save-note" id="esc-save-note"></p>
+      <h3>画面</h3>
+      <div class="esc-set">
+        <button class="erow" data-opt="opt-paint"><span>画风</span><b id="esc-paint"></b></button>
+        <button class="erow" data-opt="opt-day"><span>昼夜交替</span><b id="esc-day"></b></button>
+        <button class="erow" data-opt="opt-ink"><span>描边</span><b id="esc-ink"></b></button>
+        <button class="erow" data-opt="opt-quality"><span>画质</span><b id="esc-quality"></b></button>
+        <button class="erow" id="esc-advisor"><span>顾问进言</span><b id="esc-adv"></b></button>
+      </div>
+      <h3>操作</h3>
+      <div class="keys">
+        <kbd>Esc</kbd><span>收起托盘、取消工具、关闭面板；都关了再按打开本菜单</span>
+        <kbd>空格</kbd><span>暂停 / 继续</span>
+        <kbd>1–9</kbd><span>选工具</span>
+        <kbd>WASD · Q/E · R/F · G</kbd><span>平移 · 旋转 · 俯仰 · 产业流向</span>
+      </div>
+      <button class="secondary esc-danger" id="esc-new">另起新城（清除存档）</button>
+    </div>
+  </div>
 
   <div id="help" class="modal" hidden>
     <div class="card help-card">
@@ -584,7 +632,8 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
           <kbd>右键拖动 / WASD</kbd><span>平移视角</span>
           <kbd>滚轮</kbd><span>缩放；拉近才看得到作坊里干活的工人</span>
           <kbd>Q / E · R / F</kbd><span>旋转 · 俯仰</span>
-          <kbd>1–9 · Esc · 空格 · G</kbd><span>选工具 · 取消 · 暂停 · 流向图层</span>
+          <kbd>1–9 · 空格 · G</kbd><span>选工具 · 暂停 · 流向图层</span>
+          <kbd>Esc</kbd><span>依次收起托盘、取消工具、关闭面板；都关了再按，打开菜单（暂停、存档读档、画面设置、另起新城）。触屏点右侧「菜单」</span>
           <kbd>触屏</kbd><span>单指建造或平移，双指缩放平移</span>
         </div>
         <p>头顶印章：<b>火</b> 着火　<b>危</b> 快塌　<b>险</b> 火险高　<b>缺工 断料 满仓 无路</b> 作坊卡住　<b>饥 渴 衰</b> 民居缺粮、缺水、正在退级　<b>升</b> 正在升级。</p>
@@ -597,6 +646,9 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
         <p>水：水井覆盖半径 3 格，紧挨河的也算。粮、副食、陶器、丝绸、茶、漆器：集市的货郎沿街送到两格内的人家。祭祀、娱乐、教化、看戏：祠庙、茶楼、书院、戏楼的人沿街巡游。</p>
         <p><b>副食</b>：宅院以上的人家会买鱼、肉、奶、蛋。每有一种副食，这户少吃一些粮、赋税多一成。园第要至少一种，世家要任三种。</p>
         <p><b>劳力</b>：茅屋瓦舍出工一半，宅院四成多，府邸三成多，富户的宅邸不出工。宅邸多了，平民宅也要跟着多，否则作坊没人干活。</p>
+        <p><b>用工统筹</b>：打开「账簿」翻到「劳力」，每个行业可设「优先 / 正常 / 靠后」：人不够时先满足优先的行业，靠后的最后分。同一档里默认先保粮食、防火、集市、祠庙。</p>
+        <p><b>停工待料</b>：断料、满仓、田里过冬、大工程备料超过半个月的建筑只留一人看守，其余工人调去别处干活，来料后自动回来，不会让一条断掉的产业链把全城的人手都卡住。</p>
+        <p><b>上工路程</b>：工人从住了人的平民宅沿路走去上工，最远 40 步。离民居太远的作坊招不到工（头上标「缺工」，详情里写着路程），在附近划民居或修条近路就好。宅邸里的富户不出工，不算工人住处。</p>
         <p>点一座民居，面板最下面的「升级所需」会逐条列出还差什么。点左上角的目标，会高亮还差条件的人家。</p>
       </section>
       <section id="h-fs" class="hsec" hidden>

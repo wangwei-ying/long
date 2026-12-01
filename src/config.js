@@ -152,6 +152,26 @@ export const WORK_SHARE = [0, 0.5, 0.5, 0.42, 0.32, 0, 0, 0];   // 富户（大�
 export const LABOR_PRIORITY = { farm: 0, paddy: 0, wheatfield: 0, granary: 0, taxoffice: 1, police: 1, firehouse: 1, market: 1, temple: 1, repair: 2, teahouse: 2, mulberry: 2, silk: 2, kiln: 2, warehouse: 2, tradepost: 2,
   apothecary: 1, herbs: 2, toolsmith: 2, stable: 3, dock: 2, drumtower: 2, wenmiao: 2, lumber: 2, quarry: 2, academy: 2, opera: 2, mine: 3, smithy: 3, brewery: 3, textile: 3, fishery: 3, meadow: 3, pasture: 3, pigsty: 3, coop: 3, teagarden: 3, grove: 3, lacquer: 3 };
 
+// ---------- 用工统筹 ----------
+// 行业分类：账簿里按行业设「优先 / 正常 / 靠后」
+export const LABOR_CATS = [
+  { id: 'food', name: '粮食仓储', types: ['farm', 'paddy', 'wheatfield', 'granary', 'warehouse'] },
+  { id: 'market', name: '集市商贸', types: ['market', 'tradepost', 'dock'] },
+  { id: 'civic', name: '防火治安', types: ['firehouse', 'repair', 'police', 'taxoffice'] },
+  { id: 'health', name: '医药', types: ['herbs', 'apothecary'] },
+  { id: 'rite', name: '礼乐教化', types: ['temple', 'teahouse', 'academy', 'opera'] },
+  { id: 'craft', name: '手工作坊', types: ['mulberry', 'silk', 'kiln', 'textile', 'brewery', 'toolsmith'] },
+  { id: 'luxury', name: '茶漆', types: ['teagarden', 'grove', 'lacquer'] },
+  { id: 'mining', name: '伐木采冶', types: ['lumber', 'quarry', 'mine', 'smithy'] },
+  { id: 'herd', name: '牧渔', types: ['fishery', 'meadow', 'pasture', 'pigsty', 'coop', 'stable'] },
+  { id: 'build', name: '大工程', types: ['drumtower', 'wenmiao'] },
+];
+export const LABOR_CAT_OF = Object.fromEntries(LABOR_CATS.flatMap(c => c.types.map(t => [t, c.id])));
+// 工人从平民宅沿路走去上工，最远走这么多步；再远的建筑招不到工
+export const LABOR_REACH = 40;
+// 停工待料（断料、满仓、田里过冬、大工程备料）超过这么久，只留一人看守，其余工人先调去别处
+export const STALL_MONTHS = 0.5;
+
 // ---------- 建筑等级与工人 ----------
 // 有工人的建筑可升到 3 级：工人上限 ×1 / ×1.5 / ×2，仓库容量同比例扩大；产出、巡游速度按在岗人数算（在岗越多越快，工钱也越多）
 export const BLD_MAX_LEVEL = 3;

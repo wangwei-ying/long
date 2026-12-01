@@ -1,5 +1,5 @@
 // 界面：顶栏数据、工具栏、建筑详情、目标、消息
-import { recipeText, STAPLE_TAX, UNTAXED, MONUMENTS, BONUS_GOODS, FOODS, WARES, GOODS_PER_POP, SIDE_PER_POP, FOOD_PER_POP, HORSE_NEED, TOOL_BONUS, NIGHT_SHIFT, BLD_MAX_LEVEL, LV_MULT, MAX_LEVEL, ALL_GOODS, GOOD_NAME, SIDE_FOODS, SIDE_TAX, WANT_FROM, FENGSHUI_L6, FENGSHUI_L7, BUILDINGS, FENGSHUI, WX_OF, HOUSE_LEVELS, STAGES, FENGSHUI_L3, TRADE, DEADLINE_YEARS } from './config.js';
+import { recipeText, LABOR_CATS, LABOR_REACH, STAPLE_TAX, UNTAXED, MONUMENTS, BONUS_GOODS, FOODS, WARES, GOODS_PER_POP, SIDE_PER_POP, FOOD_PER_POP, HORSE_NEED, TOOL_BONUS, NIGHT_SHIFT, BLD_MAX_LEVEL, LV_MULT, MAX_LEVEL, ALL_GOODS, GOOD_NAME, SIDE_FOODS, SIDE_TAX, WANT_FROM, FENGSHUI_L6, FENGSHUI_L7, BUILDINGS, FENGSHUI, WX_OF, HOUSE_LEVELS, STAGES, FENGSHUI_L3, TRADE, DEADLINE_YEARS } from './config.js';
 import { flowLinks, CHAINS } from './flow.js';
 import { describeWx } from './fsview.js';
 
@@ -62,7 +62,7 @@ export class UI {
     $('#tut-prev').addEventListener('click', () => this.game.tutorial.go(-1));
     $('#tut-next').addEventListener('click', () => this.game.tutorial.next());
     $('#tut-skip').addEventListener('click', () => this.game.tutorial.stop());
-    $('#help-close').addEventListener('click', () => { $('#help').hidden = true; });
+    $('#help-close').addEventListener('click', () => this.closeHelp());
     document.querySelectorAll('#help [data-tab]').forEach(b => b.addEventListener('click', () => this.helpTab(b.dataset.tab)));
     $('#goal-list').addEventListener('click', e => { const li = e.target.closest('li[data-id]'); if (li) this.game.focusGoal(li.dataset.id); });
     $('#ai-stop').addEventListener('click', () => this.game.stopAutoplay());
@@ -89,6 +89,15 @@ export class UI {
       }
       s.allocateLabor();
       this.renderInfo();
+    });
+    // 账簿里的用工优先按钮
+    $('#ledger-body').addEventListener('pointerdown', e => {
+      const btn = e.target.closest('[data-lp]');
+      if (!btn) return;
+      e.preventDefault();
+      this.sim.setLaborPrio(btn.dataset.lp, btn.dataset.v);
+      this.sim.allocateLabor();
+      this.renderLedger();
     });
     this.renderGoals();
     const top = $('#top');
@@ -137,7 +146,6 @@ export class UI {
     }
     // 点到画面或按 Esc 收起展开的托盘
     $('#gl').addEventListener('pointerdown', () => this.openCat(null));
-    window.addEventListener('keydown', e => { if (e.key === 'Escape') this.openCat(null); });
     this.bindTips();
   }
 
@@ -219,6 +227,7 @@ export class UI {
     $('#opt-help').addEventListener('click', () => this.openHelp());
     $('#opt-save').addEventListener('click', () => this.game.save(false));
     $('#opt-ledger').addEventListener('click', () => this.showLedger($('#ledger').hidden));
+    this.bindEscMenu();
     $('#ledger-close').addEventListener('click', () => this.showLedger(false));
     this.syncToggles();
   }
@@ -288,6 +297,108 @@ export class UI {
     this.syncToggles();
   }
 
+  // ---------- Esc 菜单：暂停、存读档、设置 ----------
+  bindEscMenu() {
+    const g = this.game;
+    $('#opt-menu').addEventListener('click', () => this.openMenu(true));
+    $('#esc-resume').addEventListener('click', () => this.openMenu(false));
+    $('#esc').addEventListener('pointerdown', e => { if (e.target.id === 'esc') this.openMenu(false); });
+    $('#esc-save').addEventListener('click', () => { g.save(false); this.syncMenu(); });
+    $('#esc-load').addEventListener('click', () => {
+      const d = g.readSave();
+      if (!d) { this.toast('还没有存档', 'warn'); return; }
+      g.stopAutoplay?.(true); g.tutorial?.stop?.();
+      g.applyState(d); g.setTool('select');
+      this.menuSpeed = 0;
+      this.toast('已读取存档：' + this.sim.dateText(), 'good');
+      this.syncMenu();
+    });
+    // 手册从菜单打开：关掉手册回到菜单
+    $('#esc-help').addEventListener('click', () => { $('#esc').hidden = true; this.helpFromMenu = true; this.openHelp(); });
+    $('#esc-ledger').addEventListener('click', () => { this.openMenu(false); this.showLedger(true); });
+    $('#esc-tut').addEventListener('click', () => { this.openMenu(false, true); g.startTutorial(); });
+    $('#esc-ai').addEventListener('click', () => {
+      this.openMenu(false, true);
+      if (g.bot) g.stopAutoplay(); else g.startAutoplay();
+    });
+    $('#esc-advisor').addEventListener('click', () => {
+      g.advisor.muted = !g.advisor.muted;
+      try { localStorage.setItem('jiangshan-advisor', g.advisor.muted ? 'off' : 'on'); } catch {}
+      if (g.advisor.muted) $('#advisor').hidden = true;
+      this.syncMenu();
+    });
+    try { if (localStorage.getItem('jiangshan-advisor') === 'off') g.advisor.muted = true; } catch {}
+    document.querySelectorAll('#esc [data-opt]').forEach(b => b.addEventListener('click', () => { $('#' + b.dataset.opt).click(); this.syncMenu(); }));
+    const nb = $('#esc-new');
+    nb.addEventListener('click', () => {
+      if (!nb.classList.contains('confirm')) {
+        nb.classList.add('confirm'); nb.textContent = '再点一次确认：清除存档，另起新城';
+        clearTimeout(this.newTimer);
+        this.newTimer = setTimeout(() => { nb.classList.remove('confirm'); nb.textContent = '另起新城（清除存档）'; }, 6000);
+        return;
+      }
+      clearTimeout(this.newTimer); nb.classList.remove('confirm'); nb.textContent = '另起新城（清除存档）';
+      g.stopAutoplay?.(true); g.tutorial?.stop?.();
+      g.newCity(); g.setTool('select');
+      this.menuSpeed = 1;
+      this.openMenu(false);
+      this.toast('另起新城', 'good');
+    });
+  }
+  get menuOpen() { return !$('#esc').hidden; }
+  // 打开时暂停，关上时恢复原来的速度（keepPaused：转去手册、账簿等，先保持暂停）
+  openMenu(on, keepPaused) {
+    if (on === this.menuOpen) return;
+    const g = this.game;
+    if (on) {
+      this.menuSpeed = this.sim.speed;
+      g.setSpeed(0);
+      g.setTool('select'); this.openCat(null);
+      $('#viewpop').hidden = true;
+      $('#esc').hidden = false;
+      this.syncMenu();
+      $('#esc-resume').focus({ preventScroll: true });
+    } else {
+      $('#esc').hidden = true;
+      const nb = $('#esc-new'); clearTimeout(this.newTimer); nb.classList.remove('confirm'); nb.textContent = '另起新城（清除存档）';
+      if (!keepPaused) g.setSpeed(this.menuSpeed || 1);
+      $('#gl').focus?.({ preventScroll: true });
+    }
+    this.syncToggles();
+  }
+  syncMenu() {
+    const g = this.game, r = g.renderer, meta = g.saveMeta();
+    $('#esc-tag').textContent = `${this.sim.dateText()} · ${this.sim.seasonName} · 已暂停`;
+    $('#esc-save-note').textContent = meta ? `上次存档：${meta.date}（${meta.when}）· 每月初也会自动存档` : '还没有存档 · 每月初会自动存档';
+    $('#esc-load').disabled = !meta;
+    $('#esc-ai').textContent = g.bot ? '接手经营（停止 AI）' : 'AI 自动经营';
+    $('#esc-paint').textContent = PAINT[r.style][1];
+    $('#esc-day').textContent = r.dayCycle ? '开' : '关（定在白天）';
+    $('#esc-ink').textContent = r.ink ? '开' : '关';
+    $('#esc-quality').textContent = `${QUALITY[r.quality][1]} · ${r.fps} 帧`;
+    $('#esc-adv').textContent = g.advisor.muted ? '关' : '开';
+  }
+  // Esc：先收起最上层的东西，什么都没开时才打开菜单
+  onEscape() {
+    const g = this.game;
+    if (this.menuOpen) { this.openMenu(false); return; }
+    if (!$('#help').hidden) { this.closeHelp(); return; }
+    if (!$('#won').hidden) { $('#won').hidden = true; return; }
+    if (!$('#intro').hidden) return;
+    if (!$('#viewpop').hidden) { $('#viewpop').hidden = true; this.syncToggles(); return; }
+    if (document.querySelector('#tools .cat.open')) { this.openCat(null); return; }
+    if (g.tool !== 'select') { g.setTool('select'); return; }
+    if (!$('#info').hidden) { this.showInfo(null); return; }
+    if (!$('#ledger').hidden) { this.showLedger(false); return; }
+    if (!$('#trade').hidden) { this.showSide(null); return; }
+    if (g.flowOn) { g.setFlow(false); return; }
+    this.openMenu(true);
+  }
+
+  closeHelp() {
+    $('#help').hidden = true;
+    if (this.helpFromMenu) { this.helpFromMenu = false; $('#esc').hidden = false; this.syncMenu(); }
+  }
   openHelp(tab = 'h-basic') { $('#help').hidden = false; this.helpTab(tab); }
   helpTab(id) {
     document.querySelectorAll('#help .hsec').forEach(s => { s.hidden = s.id !== id; });
@@ -389,12 +500,20 @@ export class UI {
       return `<tr><td>${name}</td><td>${f(A.prod[k])}</td><td>${f(A.cons[k])}</td><td>${sign(bal)}</td><td>${f(s.stockOf(k))}</td></tr>`;
     }).join('');
     // 劳力按行业
-    const cats = [['粮食', ['farm', 'granary']], ['集市', ['market']], ['祠庙', ['temple']], ['手工', ['mulberry', 'silk', 'kiln', 'warehouse', 'lumber', 'textile']], ['茶楼', ['teahouse']],
-      ['牧渔', ['fishery', 'meadow', 'pasture', 'pigsty', 'coop']], ['茶漆', ['teagarden', 'grove', 'lacquer']], ['采冶', ['quarry', 'mine', 'smithy', 'brewery']], ['医药', ['herbs', 'apothecary']], ['书院戏楼', ['academy', 'opera']], ['防灾', ['firehouse', 'repair']]];
-    const lab = cats.map(([name, types]) => {
-      let have = 0, need = 0;
-      for (const b of this.world.buildings.values()) if (types.includes(b.type)) { have += b.staff || 0; need += b.need || 0; }
-      return need ? `<tr><td>${name}</td><td>${have}</td><td>${need}</td><td>${have < need ? `<span class="neg">缺 ${need - have}</span>` : '<span class="pos">满</span>'}</td></tr>` : '';
+    // 用工统筹：按行业看在岗 / 需要 / 让出 / 招不到工，并设优先
+    let lentAll = 0, farAll = 0;
+    const lab = LABOR_CATS.map(c => {
+      let have = 0, need = 0, lent = 0, far = 0, n = 0;
+      for (const b of this.world.buildings.values()) if (c.types.includes(b.type)) {
+        n++; have += b.staff || 0; need += b.need || 0; lent += b.lent || 0;
+        if (b.noLabor) far += Math.min(s.maxWorkers(b), b.want ?? Infinity);
+      }
+      lentAll += lent; farAll += far;
+      if (!n) return '';
+      const p = s.laborPrio[c.id] || 'normal';
+      const btn = (v, t) => `<button class="mini lp" data-lp="${c.id}" data-v="${v}" aria-pressed="${p === v}">${t}</button>`;
+      const note = [have < need ? `<span class="neg">缺 ${need - have}</span>` : '<span class="pos">满</span>', lent ? `<span class="muted">让出 ${lent}</span>` : '', far ? `<span class="neg">招不到 ${far}</span>` : ''].filter(Boolean).join(' ');
+      return `<tr><td>${c.name}</td><td>${have}/${need}</td><td>${note}</td><td class="lpbtns">${btn('high', '优先')}${btn('normal', '正常')}${btn('low', '靠后')}</td></tr>`;
     }).join('');
     const noData = !(s.history || []).length;
     $('#ledger-body').innerHTML = `
@@ -418,9 +537,11 @@ export class UI {
       <p class="note">“耗”是百姓用掉的，蚕茧、生漆是作坊用掉的。盈亏为负时，库存会越来越少。新货物开始生产后才列出。</p>
       <h3>劳力</h3>
       <table>
-        <tr><th>行业</th><th>在岗</th><th>需要</th><th></th></tr>${lab}
+        <tr><th>行业</th><th>在岗</th><th></th><th>用工优先</th></tr>${lab}
       </table>
-      <p class="note">可出工 ${s.workforce} 人 · 在岗 ${s.employed} · 闲置 ${s.idle}。茅屋瓦舍出工多，大宅园第世家出工少；人不够时先保粮食、防火、集市、祠庙，再到作坊、茶楼，最后才是鱼肉茶漆和书院戏楼。</p>`;
+      <p class="note">可出工 ${s.workforce} 人 · 在岗 ${s.employed} · 闲置 ${s.idle}${lentAll ? ` · 停工待料让出 ${lentAll}` : ''}${farAll ? ` · 离民居太远招不到 ${farAll}` : ''}。<br>
+      平民宅出工（茅屋瓦舍一半，宅院四成多，府邸三成多），富户不出工。人不够时按「优先 → 正常 → 靠后」分人，同一档里先保粮食、防火、集市、祠庙。<br>
+      停工待料（断料、满仓、田里过冬、大工程备料）半个月以上的建筑只留一人看守，其余工人先调去别处，来料后自动回来。工人从平民宅沿路走去上工，最远 ${LABOR_REACH} 步。</p>`;
   }
 
   renderGoals() {
@@ -520,6 +641,9 @@ export class UI {
       if (rc) row('产出', rc);
       if (d.workers && (b.staff || 0) < d.workers && !(MONUMENTS[b.type] && b.stage >= 3)) rows.push(`<div class="needs"><span>${b.staff ? '人手不足，产出按在岗比例打折' : '没有工人：城里可出工的人不够，或被优先级更高的作坊分走'}</span></div>`);
       if (b.status) row('状态', b.status);
+      if (d.workers && Number.isFinite(b.laborSteps)) row('上工路程', `最近的平民宅 ${b.laborSteps} 步（最远 ${LABOR_REACH} 步）`, b.laborSteps > LABOR_REACH ? 'bad' : b.laborSteps > LABOR_REACH * 0.75 ? '' : 'ok');
+      else if (d.workers && b.noLabor) row('上工路程', '附近没有住人的平民宅，工人走不到', 'bad');
+      if (b.lent) row('让出工人', `停工待料，${b.lent} 人先调去别处，来料后回来`);
       if (b.herd != null) {
         const H = this.sim.herdCap(b);
         row('存栏', `${Math.floor(b.herd)} / ${H} 头`, b.icon === '饿' ? 'bad' : 'ok');

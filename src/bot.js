@@ -1,5 +1,5 @@
 // 自动玩家：只用玩家能用的指令（建造 / 拆除 / 商队设定），按看得到的信息做决定。用于自动验收和「AI 自动经营」演示。
-import { BUILDINGS, HOUSE_LEVELS, FENGSHUI_L3, FENGSHUI_L4, FENGSHUI_L5, FENGSHUI_L6, FENGSHUI_L7, N, T_WATER } from './config.js';
+import { BUILDINGS, LABOR_REACH, HOUSE_LEVELS, FENGSHUI_L3, FENGSHUI_L4, FENGSHUI_L5, FENGSHUI_L6, FENGSHUI_L7, N, T_WATER } from './config.js';
 import { fengshuiPreview } from './fsview.js';
 
 // 装饰：按预览算出的风水增益挑种类和位置
@@ -56,7 +56,8 @@ export class Bot {
   }
 
   // ---------- 基础 ----------
-  can(cost, reserve = 250) { return this.s.money - cost >= reserve; }
+  // 头两年手头留多些（冬天田里不长，税还少）
+  can(cost, reserve = this.s.t < 26 ? 600 : 250) { return this.s.money - cost >= reserve; }
   place(kind, i, j, why) {
     const r = this.s.apply(kind, [[i, j]]);
     if (r.placed) this.log(`建${BUILDINGS[kind].name}（${i},${j}）${why ? '：' + why : ''}`);
@@ -68,7 +69,9 @@ export class Bot {
     if (!this.w.canPlace(kind, i, j).ok) return false;
     // 规划好的街道留出来，别让祠庙、税课司之类先占了路线
     this.planned ||= new Set(STREETS.flatMap(st => st.tiles.map(([x, y]) => this.w.idx(x, y))));
-    if (kind !== 'road' && this.w.footprint(i, j, BUILDINGS[kind].size).some(([x, y]) => this.planned.has(this.w.idx(x, y)))) return false;
+    if (kind !== 'road' && !BUILDINGS[kind].monument && this.w.footprint(i, j, BUILDINGS[kind].size).some(([x, y]) => this.planned.has(this.w.idx(x, y)))) return false;   // 最后的大工程不管没修的街道规划
+    // 有工人的建筑：要在平民宅 40 步上工路程以内，不然招不到工
+    if (BUILDINGS[kind].workers && this.houses.some(h => !h.elite && h.pop > 0) && this.s.laborSteps({ i, j, size: BUILDINGS[kind].size }) > LABOR_REACH - 4) return false;
     // 矿脉留给铁矿
     if (kind !== 'mine' && kind !== 'road' && this.w.footprint(i, j, BUILDINGS[kind].size).some(([x, y]) => this.w.ore[this.w.idx(x, y)])) return false;
     return true;
@@ -90,7 +93,13 @@ export class Bot {
   }
   build(kind, ai, aj, maxR, why, pred) {
     if (!this.can(BUILDINGS[kind].cost)) return false;
-    const spot = this.findSpot(kind, ai, aj, maxR, pred);
+    let spot = this.findSpot(kind, ai, aj, maxR, pred);
+    // 原定的地方招不到工、也没空地：不挑地形的作坊就挪到城里平民宅附近
+    const d = BUILDINGS[kind];
+    if (!spot && !pred && d.workers && !d.nearMountain && !d.nearWater && !d.onOre && !d.nearForest && !d.monument) {
+      const [ci, cj] = this.centroid(this.houses.filter(h => !h.elite && h.pop > 0));
+      spot = this.findSpot(kind, ci, cj, 16);
+    }
     return spot ? this.place(kind, spot[0], spot[1], why) : false;
   }
   centroid(list) {
@@ -362,6 +371,9 @@ export class Bot {
       const [ci, cj] = this.centroid(this.houses.filter(h => h.level >= 5));
       if (this.build('drumtower', ci, cj, 8, '千秋之志：建鼓楼') || this.build('drumtower', 24, 20, 12, '千秋之志：建鼓楼') || this.makeRoom('drumtower', ci, cj)
         || this.build('drumtower', 13, 44, 26, '千秋之志：建鼓楼（城里没地方，往南边新地找）')) return;
+      // 再找不到：以平民宅为中心往外大范围找（要在工人走得到的地方）
+      const [hi, hj] = this.centroid(this.houses.filter(h => !h.elite && h.pop > 0));
+      if (this.build('drumtower', hi, hj, 34, '千秋之志：建鼓楼（往外找）')) return;
       return;
     }
     // 进口的货卸不下（货栈满了）：再建货栈

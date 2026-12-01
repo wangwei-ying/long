@@ -55,9 +55,14 @@ class Game {
   readSave() {
     try { const raw = localStorage.getItem(SAVE_KEY); return raw ? JSON.parse(raw) : null; } catch { return null; }
   }
+  saveMeta() {
+    try { return JSON.parse(localStorage.getItem(SAVE_KEY + '-meta')) || (localStorage.getItem(SAVE_KEY) ? { date: '旧存档', when: '' } : null); } catch { return null; }
+  }
   save(silent) {
     try {
       localStorage.setItem(SAVE_KEY, JSON.stringify(this.sim.serialize()));
+      const now = new Date(), p = n => String(n).padStart(2, '0');
+      localStorage.setItem(SAVE_KEY + '-meta', JSON.stringify({ date: this.sim.dateText(), when: `${now.getMonth() + 1}月${now.getDate()}日 ${p(now.getHours())}:${p(now.getMinutes())}` }));
       if (!silent) this.ui.toast('已存档：' + this.sim.dateText(), 'good');
     } catch {
       if (!silent) this.ui.toast('这个浏览器不允许存档', 'warn');
@@ -70,7 +75,7 @@ class Game {
     this.ui.renderGoals();
   }
   newCity() {
-    try { localStorage.removeItem(SAVE_KEY); } catch {}
+    try { localStorage.removeItem(SAVE_KEY); localStorage.removeItem(SAVE_KEY + '-meta'); } catch {}
     this.sim.restore({ roads: [], trees: this.initialTrees, buildings: [], nextId: 1, money: START_MONEY, t: 2, stage: 0, goalsDone: [] });
     this.renderer.rebuildAll();
     this.seedStarter();
@@ -163,13 +168,14 @@ class Game {
     window.addEventListener('keydown', e => {
       if (e.target.closest && e.target.closest('input, textarea')) return;
       const k = e.key.toLowerCase();
+      if (k === 'escape') { e.preventDefault(); this.ui.onEscape(); return; }
+      if (this.ui.menuOpen || !document.getElementById('help').hidden) return;   // 菜单、手册打开时不响应快捷键
       if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) { this.rig.keys.add(k); e.preventDefault(); }
       if (k === 'q') this.rig.rotate(-Math.PI / 4);
       if (k === 'e') this.rig.rotate(Math.PI / 4);
       if (k === 'r') this.rig.tilt(0.12);
       if (k === 'f') this.rig.tilt(-0.12);
       if (k === 'g') this.setFlow(!this.flowOn);
-      if (k === 'escape') { this.setTool('select'); this.ui.showInfo(null); }
       if (k === ' ') { e.preventDefault(); this.setSpeed(this.sim.speed ? 0 : 1); }
       const tool = TOOL_ORDER.find(t => BUILDINGS[t].key === e.key);
       if (tool) this.setTool(tool);

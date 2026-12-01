@@ -729,5 +729,47 @@ const findSpot = (w, kind, pred = () => true) => {
   check(w2.buildings.get(ob.id).elite === true, '老存档里园第这类民居读进来算宅邸');
 }
 
+// 22. 用工统筹：行业优先、停工待料让出工人、上工路程
+{
+  const { w, s } = fresh();
+  run(s, 1);
+  const near = (k) => findSpot(w, k, (i, j) => w.roadsNear({ i, j, size: BUILDINGS[k].size }).some(q => w.reach[q]));
+  for (const h of B(w, 'house')) { h.level = 2; h.pop = 12; h.food = 50; }
+  // 停工待料：漆坊没生漆，半个月后只留一人，来料后人回来
+  s.apply('lacquer', [near('lacquer')]);
+  const lq = B(w, 'lacquer')[0];
+  Object.assign(lq, { sap: 0, wood: 30 });
+  for (let k = 0; k < 14; k++) { for (const h of B(w, 'house')) { h.pop = 12; h.food = 50; } Object.assign(lq, { burning: false, fireRisk: 0, sap: 0 }); run(s, 0.05); }
+  s.allocateLabor();
+  check(lq.need === 1 && lq.lent === 4 && /调去别处/.test(lq.status), `漆坊断料半个多月：只留 1 人看守，${lq.lent} 人先调去别处（${lq.status}）`);
+  lq.sap = 60; s.dayTime = 0.5; s.update(0.05); s.allocateLabor();
+  check(lq.need === 5, `生漆到了，工人回来（要 ${lq.need} 人）`);
+  // 行业优先：人手不够时，把「粮食仓储」设靠后，农田最后分到人
+  for (const h of B(w, 'house')) { h.pop = 1; }
+  s.allocateLabor();
+  const farm = B(w, 'farm')[0], f0 = farm.staff;
+  s.setLaborPrio('food', 'low'); s.allocateLabor();
+  check(f0 > 0 && farm.staff < f0, `把粮食仓储设成靠后：农田工人 ${f0} → ${farm.staff}`);
+  s.setLaborPrio('food', 'high'); s.allocateLabor();
+  check(farm.staff === farm.need, '设成优先：农田先满员');
+  s.setLaborPrio('food', null);
+  check(!s.laborPrio.food, '改回正常就清掉设置');
+  check(JSON.parse(JSON.stringify(s.serialize())).laborPrio !== undefined, '用工设置随存档保存');
+  // 上工路程：离平民宅太远的建筑招不到工
+  for (const h of B(w, 'house')) { h.pop = 12; }
+  w.block.fill(0);
+  const road = []; for (let i = 27; i <= 60; i++) road.push([i, 24]);
+  for (const x of B(w, 'warehouse')) x.goods.stone = 200;
+  s.apply('warehouse', [near('warehouse')]); B(w, 'warehouse').forEach(x => x.goods.stone = 200);
+  s.apply('road', road); w.recomputeAll(); s.laborDist = null;
+  let far = null; for (let i = 59; i >= 54 && !far; i--) for (const j of [22, 25]) if (!far && w.canPlace('textile', i, j).ok) far = [i, j];
+  const kind = 'textile';
+  s.apply(kind, [far]);
+  const fb = B(w, kind).find(b => b.i === far[0] && b.j === far[1]);
+  s.update(0.05);
+  check(!!fb && fb.noLabor && fb.staff === 0 && fb.icon === '缺工' && /招不到工/.test(fb.status), `河东远处的${BUILDINGS[kind].name}：${fb?.status}`);
+  check(s.laborSteps(B(w, 'farm')[0]) <= 40, `农田离平民宅 ${s.laborSteps(B(w, 'farm')[0])} 步，招得到工`);
+}
+
 console.log(`\n${pass} 项通过，${fail} 项未通过`);
 process.exit(fail ? 1 : 0);

@@ -14,5 +14,8 @@ export function seedStarter(sim) {
   sim.apply('granary', [[15, 25]]);
   sim.apply('market', [[18, 25]]);
   sim.apply('garden', [[13, 22]]);
+  // 朝廷拨的口粮：开局粮仓里有 300 粟米，够撑过第一个冬天前青黄不接的时候
+  const gr = [...sim.w.buildings.values()].find(b => b.type === 'granary');
+  if (gr) gr.food = 300;
   sim.money = money;
 }
