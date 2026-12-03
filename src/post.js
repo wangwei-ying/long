@@ -56,12 +56,42 @@ export class Post {
       uRes: { value: new THREE.Vector2(4, 4) }, uProjInv: { value: camera.projectionMatrixInverse }, uViewInv: { value: camera.matrixWorld },
       uInk: { value: 1 }, uPaint: { value: 1 }, uOil: { value: 0 }, uPR: { value: 1 }, uAO: { value: 1 }, uTime: { value: 0 }, uExposure: { value: 1 }, uNight: { value: 0 },
       uMapHalf: { value: mapHalf }, uPaper: { value: new THREE.Color(0.92, 0.88, 0.79) },
+      uAnno: { value: 0 }, uFocus: { value: 24 }, uDof: { value: 0.8 }, uHaze: { value: new THREE.Color(0.75, 0.8, 0.85) }, tBloom: { value: null },
     };
+    // 精绘的泛光：四分之一分辨率取亮部，横竖两遍高斯模糊
+    this.bloomA = new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType, depthBuffer: false });
+    this.bloomB = this.bloomA.clone();
+    this.u.tBloom.value = this.bloomA.texture;
+    this.brightMat = new THREE.ShaderMaterial({
+      uniforms: { tColor: { value: this.rt.texture }, uPx: { value: new THREE.Vector2(1, 1) } },
+      depthTest: false, depthWrite: false, vertexShader: FULLSCREEN_VS,
+      fragmentShader: /* glsl */`
+        uniform sampler2D tColor; uniform vec2 uPx; varying vec2 vUv;
+        void main(){
+          vec3 c = (texture2D(tColor, vUv + uPx * vec2(-1.0, -1.0)).rgb + texture2D(tColor, vUv + uPx * vec2(1.0, -1.0)).rgb
+                  + texture2D(tColor, vUv + uPx * vec2(-1.0, 1.0)).rgb + texture2D(tColor, vUv + uPx * vec2(1.0, 1.0)).rgb) * 0.25;
+          float L = max(c.r, max(c.g, c.b));
+          gl_FragColor = vec4(c * smoothstep(0.85, 1.6, L), 1.0);
+        }`,
+    });
+    this.blurMat = new THREE.ShaderMaterial({
+      uniforms: { tSrc: { value: null }, uDir: { value: new THREE.Vector2(1, 0) } },
+      depthTest: false, depthWrite: false, vertexShader: FULLSCREEN_VS,
+      fragmentShader: /* glsl */`
+        uniform sampler2D tSrc; uniform vec2 uDir; varying vec2 vUv;
+        void main(){
+          vec3 c = texture2D(tSrc, vUv).rgb * 0.227;
+          c += (texture2D(tSrc, vUv + uDir * 1.38).rgb + texture2D(tSrc, vUv - uDir * 1.38).rgb) * 0.316;
+          c += (texture2D(tSrc, vUv + uDir * 3.23).rgb + texture2D(tSrc, vUv - uDir * 3.23).rgb) * 0.07;
+          gl_FragColor = vec4(c, 1.0);
+        }`,
+    });
     this.compMat = new THREE.ShaderMaterial({
       uniforms: this.u, depthTest: false, depthWrite: false, vertexShader: FULLSCREEN_VS,
       fragmentShader: /* glsl */`
         uniform sampler2D tColor, tDepth, tAO; uniform vec2 uRes; uniform mat4 uProjInv, uViewInv;
         uniform float uInk, uPaint, uOil, uTime, uExposure, uNight, uMapHalf, uPR, uAO; uniform vec3 uPaper;
+        uniform float uAnno, uFocus, uDof; uniform vec3 uHaze; uniform sampler2D tBloom;
         // 油画：Kuwahara 滤波把画面聚成一块块笔触（四象限取方差最小者的均值）
         varying vec2 vUv;
         ${NOISE_GLSL}
@@ -81,12 +111,40 @@ export class Post {
           vec3 V = viewPos(uv);
           vec3 W = (uViewInv * vec4(V, 1.0)).xyz;
           float dist = -V.z;
+          float coc = 0.0;
+          if (uAnno > 0.5) {
+            // 景深：离焦点越远越虚，画面上下缘再加一点移轴虚化（微缩感）
+            coc = sky ? 1.0 : clamp(abs(dist - uFocus) / (uFocus * 0.85) - 0.1, 0.0, 1.0);
+            coc = max(coc, smoothstep(0.25, 0.52, abs(vUv.y - 0.5)) * 0.8) * uDof;
+            if (coc > 0.03) {
+              vec3 acc = c; float ws = 1.0;
+              float rot = tHash(vUv * uRes) * 6.2832;
+              for (int k = 0; k < 12; k++) {
+                float a = float(k) * 2.39996 + rot, rr = sqrt((float(k) + 0.5) / 12.0);
+                vec2 o = vec2(cos(a), sin(a)) * rr * coc * 4.5 * uPR * px;
+                acc += texture2D(tColor, uv + o).rgb; ws += 1.0;
+              }
+              c = mix(c, acc / ws, min(1.0, coc * 1.6));
+            } else {
+              // 焦内轻微锐化
+              vec3 nb = (texture2D(tColor, uv + vec2(px.x, 0.0)).rgb + texture2D(tColor, uv - vec2(px.x, 0.0)).rgb + texture2D(tColor, uv + vec2(0.0, px.y)).rgb + texture2D(tColor, uv - vec2(0.0, px.y)).rgb) * 0.25;
+              c = max(c + (c - nb) * 0.35, 0.0);
+            }
+          }
 
           // 环境光遮蔽（简单模糊）
           vec2 apx = px * 2.0;
           float ao = (texture2D(tAO, uv).r * 2.0 + texture2D(tAO, uv + vec2(apx.x, 0.0)).r + texture2D(tAO, uv - vec2(apx.x, 0.0)).r
                     + texture2D(tAO, uv + vec2(0.0, apx.y)).r + texture2D(tAO, uv - vec2(0.0, apx.y)).r) / 6.0;
-          if (!sky && uAO > 0.5) c *= mix(vec3(1.0), mix(vec3(0.5, 0.56, 0.68), vec3(1.0), ao), 0.75);
+          if (!sky && uAO > 0.5) c *= mix(vec3(1.0), mix(uAnno > 0.5 ? vec3(0.36, 0.38, 0.42) : vec3(0.5, 0.56, 0.68), vec3(1.0), ao), uAnno > 0.5 ? 0.9 : 0.75);
+          if (uAnno > 0.5) {
+            c += texture2D(tBloom, vUv).rgb * 0.1;
+            // 空气透视：远处、低处的地面泛起天色薄雾
+            if (!sky) {
+              float hz = (1.0 - exp(-max(dist - 22.0, 0.0) * 0.007)) * exp(-max(W.y, 0.0) * 0.12);
+              c = mix(c, uHaze * 1.1, clamp(hz, 0.0, 0.75));
+            }
+          }
 
           // 辉光：灯笼与窗户
           // 只在夜里算（白天灯火不显眼）
@@ -108,7 +166,7 @@ export class Post {
           float crease = smoothstep(0.0025, 0.009, lap) * 0.45 * uPaint;
           float fade = 1.0 - smoothstep(45.0, 110.0, dist);
           float dry = 0.55 + 0.45 * smoothstep(0.25, 0.6, tNoise(sc * vec2(60.0, 14.0)));
-          float edge = max(sil, crease) * fade * mix(1.0, dry, uPaint) * uInk;
+          float edge = max(sil, crease) * fade * mix(1.0, dry, uPaint) * uInk * (1.0 - uAnno * 0.8);
 
           vec3 raw = c;
           c = aces(c * uExposure);
@@ -128,6 +186,17 @@ export class Post {
             c = graded;
           }
 
+          if (uAnno > 0.5) {
+            // 纪元式调色：饱和、轻 S 曲线、暖高光冷暗部；地图外压暗
+            float La = dot(c, vec3(0.2126, 0.7152, 0.0722));
+            c = mix(vec3(La), c, 1.07);
+            c = mix(c, c * c * (3.0 - 2.0 * c), 0.28);
+            c *= mix(vec3(0.96, 0.99, 1.05), vec3(1.05, 1.01, 0.94), smoothstep(0.2, 0.8, La));
+            if (!sky) {
+              float dOutA = max(max(abs(W.x), abs(W.z)) - uMapHalf, 0.0) + (tNoise(W.xz * 0.15) - 0.5) * 4.0;
+              c = mix(c, mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, 0.6) * 0.72, smoothstep(1.0, 12.0, dOutA));
+            }
+          }
           vec3 ink = vec3(0.12, 0.11, 0.1);
           c = mix(c, ink, edge * 0.85 * (1.0 - uOil * 0.65));
           // 油画设色：饱和、暖光冷影、清漆泛黄；厚涂：沿明暗交界的浮雕高光
@@ -175,7 +244,7 @@ export class Post {
             c *= 0.95 + 0.07 * fiber;
           }
           vec2 q = vUv - 0.5;
-          c *= 1.0 - dot(q, q) * mix(0.55, 0.4, uPaint);
+          c *= 1.0 - dot(q, q) * mix(mix(0.55, 0.4, uPaint), 0.3, uAnno);
           c = mix(c, c * vec3(1.0, 0.97, 0.9), smoothstep(0.15, 0.5, length(q)) * 0.5 * uPaint);
           c += (tHash(vUv * uRes + fract(uTime) * 91.0) - 0.5) * 0.015;
           gl_FragColor = vec4(c, 1.0);
@@ -197,6 +266,10 @@ export class Post {
     this.aoRT.setSize(aw, ah);
     this.aoMat.uniforms.uRes.value.set(aw, ah);
     this.u.uRes.value.set(w, h);
+    const bw = Math.max(1, Math.floor(w / 4)), bh = Math.max(1, Math.floor(h / 4));
+    this.bloomA.setSize(bw, bh); this.bloomB.setSize(bw, bh);
+    this.brightMat.uniforms.uPx.value.set(1 / w, 1 / h);
+    this.bloomPx = new THREE.Vector2(1 / bw, 1 / bh);
   }
 
   render(scene) {
@@ -208,6 +281,14 @@ export class Post {
       this.quad.material = this.aoMat;
       r.setRenderTarget(this.aoRT);
       r.render(this.scene, this.cam);
+    }
+    if (this.u.uAnno.value > 0.5 && this.bloomPx) {
+      this.quad.material = this.brightMat; r.setRenderTarget(this.bloomA); r.render(this.scene, this.cam);
+      this.quad.material = this.blurMat;
+      this.blurMat.uniforms.tSrc.value = this.bloomA.texture; this.blurMat.uniforms.uDir.value.set(this.bloomPx.x, 0);
+      r.setRenderTarget(this.bloomB); r.render(this.scene, this.cam);
+      this.blurMat.uniforms.tSrc.value = this.bloomB.texture; this.blurMat.uniforms.uDir.value.set(0, this.bloomPx.y);
+      r.setRenderTarget(this.bloomA); r.render(this.scene, this.cam);
     }
     this.quad.material = this.compMat;
     r.setRenderTarget(null);

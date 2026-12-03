@@ -6,7 +6,7 @@ import { mulberry32 } from './noise.js';
 import { Post } from './post.js';
 import { Forest, FU, foliageSprite } from './trees.js';
 import { FlowLayer } from './flow.js';
-import { BRUSH, BRUSH_GLSL, SEASON } from './materials.js';
+import { BRUSH, BRUSH_GLSL, SEASON, ANNO } from './materials.js';
 import { seasonLook } from './config.js';
 
 const NOISE_GLSL = /* glsl */`
@@ -57,7 +57,8 @@ export class Renderer {
     this.dayTime = 0.31;
     this.dayCycle = true;
     this.ink = true;
-    this.style = 'oil';   // 'oil' 油画 · 'ink' 国画 · 'plain' 写实
+    this.style = 'anno';   // 'anno' 精绘（纪元式写实）· 'oil' 油画 · 'ink' 国画 · 'plain' 写实
+    try { const st = localStorage.getItem('jiangshan-style'); if (['anno', 'oil', 'ink', 'plain'].includes(st)) this.style = st; } catch {}
     this.shadowExt = 0;
 
     this.buildTiles();
@@ -262,13 +263,22 @@ export class Renderer {
     mat.onBeforeCompile = sh => {
       Object.assign(sh.uniforms, this.tu);
       sh.uniforms.uBrush = BRUSH;
+      sh.uniforms.uAnno = ANNO;
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vWPos; varying vec3 vWN;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal);');
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', `#include <common>
-uniform sampler2D uTiles; uniform sampler2D uPreview; uniform sampler2D uHaz; uniform sampler2D uWx; uniform float uN, uOverlay, uGrid, uTime, uFlood, uDelta, uSnow;
+uniform sampler2D uTiles; uniform sampler2D uPreview; uniform sampler2D uHaz; uniform sampler2D uWx; uniform float uN, uOverlay, uGrid, uTime, uFlood, uDelta, uSnow, uAnno;
 varying vec3 vWPos; varying vec3 vWN;
+float gAnnoH = 0.0, gAnnoR = 0.95;
+vec3 annoBump(vec3 n, float hgt, float amt){
+  vec3 dpx = dFdx(-vViewPosition), dpy = dFdy(-vViewPosition);
+  float dhx = dFdx(hgt) * amt, dhy = dFdy(hgt) * amt;
+  vec3 r1 = cross(dpy, n), r2 = cross(n, dpx); float det = dot(dpx, r1);
+  vec3 grad = sign(det) * (dhx * r1 + dhy * r2);
+  return normalize(abs(det) * n - grad);
+}
 ${NOISE_GLSL}
 ${BRUSH_GLSL}`)
         .replace('#include <color_fragment>', /* glsl */`
@@ -313,6 +323,88 @@ ${BRUSH_GLSL}`)
   roadC = mix(roadC, mix(vec3(0.52, 0.53, 0.5), vec3(0.62, 0.62, 0.58), n2) * (0.78 + 0.22 * slab), paved);
   col = mix(col, roadC, road);
   col *= 1.0 - edge * 0.3;
+
+  // ===== 精绘：分层地表（草、土、岩、滩、田、路）+ 微起伏凹凸 =====
+  if (uAnno > 0.5) {
+    // 一个像素覆盖多少格：远了就把高频细节淡掉，免得满地噪点
+    float fw = length(fwidth(tp));
+    float kHi = 1.0 - smoothstep(0.012, 0.035, fw), kMid = 1.0 - smoothstep(0.03, 0.08, fw);
+    float m1 = tFbm(tp * 0.09 + 3.0);
+    float tuft = tNoise(tp * 4.5 + 2.0) * 0.6 + tNoise(tp * 9.0 + 6.0) * 0.4;
+    float bl = mix(0.5, tNoise(tp * vec2(23.0, 19.0)), kHi * 0.8);
+    vec3 gA = vec3(0.055, 0.11, 0.026), gB = vec3(0.13, 0.19, 0.045), dry = vec3(0.24, 0.21, 0.09);
+    vec3 g = mix(gA, gB, smoothstep(0.25, 0.75, n1 * 0.6 + m1 * 0.4));
+    g = mix(g, dry, smoothstep(0.6, 0.82, n3) * 0.5);
+    g = mix(g, g * vec3(0.7, 0.85, 0.66), smoothstep(0.55, 0.72, tFbm(tp * 0.7 + 11.0)) * 0.55);
+    g *= 0.8 + 0.34 * mix(0.5, tuft, kMid) + 0.16 * (bl - 0.5);
+    // 野花
+    vec2 fcI = floor(tp * 9.0); float fh = tHash(fcI);
+    vec2 ff = fract(tp * 9.0) - 0.5 - (vec2(tHash(fcI + 1.7), tHash(fcI + 3.1)) - 0.5) * 0.6;
+    float flower = step(0.968, fh) * smoothstep(0.13, 0.05, length(ff)) * smoothstep(0.35, 0.6, m1) * kMid;
+    g = mix(g, fh > 0.988 ? vec3(0.85, 0.82, 0.75) : fh > 0.978 ? vec3(0.8, 0.55, 0.06) : vec3(0.42, 0.2, 0.55), flower);
+    float aH = bl * 0.4 + tuft * 0.8 + flower * 0.6;
+    float rough = 0.95;
+    // 山脚林下：深绿夹落叶
+    g = mix(g, mix(vec3(0.05, 0.09, 0.025), vec3(0.16, 0.11, 0.05), tNoise(tp * 5.0)), smoothstep(0.15, 0.7, h) * (1.0 - rock) * 0.75);
+    // 岩：层理、裂隙、平处长苔
+    float strata = tNoise(vec2(h * 7.0 + n1 * 2.5, tp.x * 0.15 + tp.y * 0.1));
+    float crev = smoothstep(0.42, 0.28, tNoise(tp * 3.5 + h * 2.0));
+    vec3 rk = mix(vec3(0.17, 0.16, 0.14), vec3(0.37, 0.35, 0.31), strata) * (0.78 + 0.44 * n2);
+    rk *= 1.0 - crev * 0.5;
+    rk = mix(rk, vec3(0.09, 0.14, 0.04), smoothstep(0.55, 0.25, slope) * smoothstep(0.4, 0.7, n1) * 0.7);
+    float rockA = rock * step(0.06, h);
+    g = mix(g, rk, rockA);
+    aH = mix(aH, strata * 2.0 - crev * 1.5 + n2, rockA);
+    g = mix(g, vec3(0.55, 0.6, 0.62), smoothstep(2.5, 3.1, h + n2 * 0.5) * 0.7);
+    // 铁矿脉
+    g = mix(g, mix(vec3(0.30, 0.12, 0.06), vec3(0.48, 0.24, 0.11), n2), oreV * 0.65 * (0.75 + 0.25 * n1));
+    // 河滩：干沙 → 湿泥 → 河床（卵石、水下光斑）
+    float bank = smoothstep(-0.04, -0.16, h);
+    vec2 pbI = floor(tp * 7.0); vec2 pbF = fract(tp * 7.0) - 0.5;
+    float pebble = smoothstep(0.26, 0.14, length(pbF + (vec2(tHash(pbI), tHash(pbI + 9.0)) - 0.5) * 0.4)) * step(0.72, tHash(pbI + 4.0)) * kMid * 0.6;
+    vec3 sand = mix(vec3(0.36, 0.30, 0.19), vec3(0.46, 0.40, 0.27), n2) * (0.9 + 0.2 * bl);
+    sand = mix(sand, mix(vec3(0.25, 0.24, 0.22), vec3(0.42, 0.40, 0.36), tHash(pbI + 2.0)), pebble);
+    vec3 wet = sand * vec3(0.45, 0.44, 0.42);
+    vec3 bed = mix(wet, vec3(0.10, 0.11, 0.08), smoothstep(-0.3, -0.7, h));
+    float ca = tNoise(tp * 2.6 + vec2(uTime * 0.25, -uTime * 0.4)) + tNoise(tp * 3.7 - vec2(uTime * 0.31, uTime * 0.2));
+    bed += vec3(0.10, 0.12, 0.09) * smoothstep(1.15, 1.45, ca) * smoothstep(-0.1, -0.35, h);
+    vec3 shore = mix(sand, wet, smoothstep(-0.1, -0.2, h));
+    shore = mix(shore, bed, smoothstep(-0.18, -0.3, h));
+    g = mix(g, shore, bank);
+    aH = mix(aH, pebble * 1.5 + bl * 0.3, bank);
+    rough = mix(rough, 0.35, smoothstep(-0.1, -0.2, h) * (1.0 - smoothstep(-0.25, -0.35, h)));
+    // 田：犁沟起伏
+    float furA = 0.5 + 0.5 * sin(tp.x * 3.14159 * 6.0 + tNoise(tp * 2.0) * 0.6);
+    vec3 soilC = mix(vec3(0.13, 0.075, 0.04), vec3(0.27, 0.18, 0.10), furA) * (0.85 + 0.3 * n2) * (0.9 + 0.2 * bl);
+    g = mix(g, soilC, soil);
+    aH = mix(aH, furA * 2.5 + bl * 0.4, soil);
+    // 路边踩秃的土与草丛
+    float worn = smoothstep(0.18, 0.39, T.r) * (1.0 - road);
+    g = mix(g, mix(vec3(0.27, 0.21, 0.13), g, smoothstep(0.45, 0.75, bl + n2 * 0.4)), worn * 0.85);
+    // 土路：夯土、车辙浅沟、碎石
+    vec2 gvI = floor(tp * 14.0);
+    float grav = step(0.93, tHash(gvI)) * smoothstep(0.42, 0.2, length(fract(tp * 14.0) - 0.5)) * kHi * 0.5;
+    // 车辙：沿路中心两道略深的印子（用道路遮罩的等值线近似）
+    float rut = smoothstep(0.06, 0.0, abs(T.r - 0.62)) * kMid;
+    vec3 dirt = mix(vec3(0.25, 0.19, 0.115), vec3(0.37, 0.30, 0.19), smoothstep(0.25, 0.75, n2 * 0.6 + tuft * 0.4));
+    dirt = mix(dirt, vec3(0.38, 0.36, 0.31), grav * 0.5);
+    dirt *= 1.0 - rut * 0.18 * (1.0 - paved);
+    float dirtH = bl * 0.4 + grav * 1.2 + n2;
+    // 石板路：每块石板深浅不一、缝里有土和苔
+    vec2 sbc = tp * vec2(2.0, 4.0) + vec2(floor(tp.y * 4.0) * 0.5, 0.0);
+    vec2 sbI = floor(sbc), sbF = fract(sbc);
+    float sEd = min(min(sbF.x, 1.0 - sbF.x) * 0.5, min(sbF.y, 1.0 - sbF.y));
+    float slabA = mix(0.85, smoothstep(0.0, 0.07, sEd + (tNoise(tp * 30.0) - 0.5) * 0.03 * kHi), kMid);
+    vec3 slabC = mix(vec3(0.30, 0.30, 0.28), vec3(0.48, 0.47, 0.43), tHash(sbI)) * (0.9 + 0.2 * mix(0.5, tNoise(tp * 12.0), kMid));
+    slabC = mix(vec3(0.10, 0.11, 0.06), slabC, slabA);
+    vec3 roadA = mix(dirt, slabC, paved);
+    float roadH = mix(dirtH, slabA * 1.6 + tNoise(tp * 12.0) * 0.4, paved);
+    g = mix(g, roadA, road);
+    aH = mix(aH, roadH, road);
+    rough = mix(rough, mix(0.9, 0.7, paved), road);
+    g *= 1.0 - edge * 0.15;
+    col = g; gAnnoH = aH; gAnnoR = rough;
+  }
   // 冬雪：陆地覆白（坡陡处、路上薄些，河床不积），开春从低处先化
   if (uSnow > 0.001) {
     float lay = uSnow * smoothstep(-0.08, 0.06, h) * (1.0 - slope * 0.6) * (1.0 - road * 0.45);
@@ -368,7 +460,9 @@ ${BRUSH_GLSL}`)
   float lum = dot(col, vec3(0.3, 0.59, 0.11));
   col = mix(mix(vec3(lum), col, 0.8), col, inside);
   diffuseColor.rgb = brushPaint(col, vWPos.xz * 1.3);
-}`);
+}`)
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nif (uAnno > 0.5) roughnessFactor = gAnnoR;')
+        .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif (uAnno > 0.5) normal = annoBump(normal, gAnnoH, 0.035);');
     };
     this.terrain = new THREE.Mesh(geo, mat);
     this.terrain.receiveShadow = true;
@@ -382,8 +476,10 @@ ${BRUSH_GLSL}`)
       uTime: { value: 0 }, uHeight: { value: null }, uExt: { value: S },
       uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color(1, 1, 1) },
       uSky: { value: new THREE.Color(0.6, 0.7, 0.8) }, uLight: { value: 1 }, uPaint: { value: 1 },
+      uHorizon: { value: new THREE.Color(0.7, 0.75, 0.8) }, uZenith: { value: new THREE.Color(0.3, 0.45, 0.7) }, uAnno: ANNO,
     }]);
     this.wu.uHeight.value = this.heightTex;
+    this.wu.uAnno = ANNO;   // merge 会复制 uniform，开关要接回共享的那一个
     const mat = new THREE.ShaderMaterial({
       uniforms: this.wu, transparent: true, depthWrite: false, fog: true,
       vertexShader: /* glsl */`
@@ -398,8 +494,8 @@ ${BRUSH_GLSL}`)
         }`,
       fragmentShader: /* glsl */`
         #include <fog_pars_fragment>
-        uniform float uTime, uExt, uLight, uPaint; uniform sampler2D uHeight;
-        uniform vec3 uSunDir, uSunCol, uSky;
+        uniform float uTime, uExt, uLight, uPaint, uAnno; uniform sampler2D uHeight;
+        uniform vec3 uSunDir, uSunCol, uSky, uHorizon, uZenith;
         varying vec3 vW;
         ${NOISE_GLSL}
         void main(){
@@ -410,6 +506,35 @@ ${BRUSH_GLSL}`)
           vec2 p = vW.xz; float t = uTime;
           vec2 flow = vec2(0.0, -t * 0.35);
           float n = tFbm(p * vec2(1.6, 0.7) + flow);
+          if (uAnno > 0.5) {
+            // 精绘水面：四组方向波 + 细碎涟漪，菲涅尔反射天色，深度吸收，岸边碎沫
+            vec2 gw = vec2(0.0);
+            gw += vec2(0.8, 0.6) * cos(dot(p, vec2(0.8, 0.6)) * 3.1 + t * 1.6 + n * 2.0) * 0.08;
+            gw += vec2(-0.5, 0.85) * cos(dot(p, vec2(-0.5, 0.85)) * 4.7 + t * 2.1) * 0.06;
+            gw += vec2(0.2, -0.98) * cos(dot(p, vec2(0.2, -0.98)) * 7.3 + t * 2.9 + n * 3.0) * 0.045;
+            gw += vec2(0.95, -0.3) * cos(dot(p, vec2(0.95, -0.3)) * 11.0 - t * 3.4) * 0.03;
+            vec2 rp = p * 7.0 + flow * 3.0;
+            vec3 nA = normalize(vec3(-gw.x + (tNoise(rp) - 0.5) * 0.1, 1.0, -gw.y + (tNoise(rp + 7.0) - 0.5) * 0.1));
+            vec3 Va = normalize(cameraPosition - vW);
+            float fr = 0.02 + 0.98 * pow(1.0 - max(dot(nA, Va), 0.0), 5.0);
+            vec3 Rr = reflect(-Va, nA);
+            vec3 skyR = mix(uHorizon, uZenith, smoothstep(0.0, 1.0, Rr.y) * 0.45);
+            float dk = 1.0 - exp(-depth * 8.0);
+            vec3 body = mix(vec3(0.05, 0.13, 0.10), vec3(0.012, 0.042, 0.04), dk) * uLight;
+            body += vec3(0.01, 0.04, 0.03) * max(dot(nA, uSunDir), 0.0) * (1.0 - dk) * uLight;
+            vec3 ca = mix(body, skyR * 0.6, min(1.0, fr + 0.05));
+            ca *= 0.92 + 0.16 * smoothstep(-0.06, 0.06, gw.x + gw.y);   // 波峰亮、波谷暗
+            vec3 Ha = normalize(uSunDir + Va);
+            float sp = max(dot(nA, Ha), 0.0);
+            ca += uSunCol * (pow(sp, 700.0) * 7.0 + pow(sp, 70.0) * 0.2);
+            float fn = tNoise(p * 6.0 + vec2(t * 0.3, -t * 0.5)) * 0.6 + tNoise(p * 15.0 - t * 0.7) * 0.4;
+            float foamA = smoothstep(0.08, 0.0, depth + (fn - 0.5) * 0.06) * smoothstep(0.3, 0.65, fn + 0.25);
+            float streak = smoothstep(0.7, 0.9, tNoise(vec2(p.x * 2.0, p.y * 0.25 + t * 0.35) * 3.0)) * smoothstep(0.05, 0.3, depth);
+            ca = mix(ca, vec3(0.88, 0.92, 0.92) * max(uLight, 0.3), clamp(foamA * 0.9 + streak * 0.03, 0.0, 1.0));
+            gl_FragColor = vec4(ca, max(mix(0.4, 0.98, smoothstep(0.0, 0.25, depth)), foamA));
+            #include <fog_fragment>
+            return;
+          }
           vec3 nrm = normalize(vec3(
             0.07 * cos(p.x * 1.7 + t * 1.1 + n * 4.0) + 0.04 * cos((p.x + p.y) * 3.1 + t * 1.9),
             1.0,
@@ -788,6 +913,20 @@ ${BRUSH_GLSL}`)
     let horizon = mixC(lin(0x121a2e), lin(0xc4d3dc), dayK);
     horizon = mixC(horizon, lin(0xf2955a), duskK * 0.8);
     zenith = mixC(zenith, lin(0x4a4a7a), duskK * 0.4);
+    const anno = this.style === 'anno';
+    if (anno) {
+      // 纪元式：暖阳更强、天光走环境贴图（半球光只补一点）、曝光略收
+      this.sun.color.lerp(lin(0xffdcb0), 0.3 * dayK);
+      this.sun.intensity *= 1.3;
+      this.hemi.intensity *= 0.6;
+      this.scene.environmentIntensity = 0.15 + 0.45 * dayK;
+      this.pu.uExposure.value = 0.92 + 0.4 * (1 - dayK);
+      zenith = mixC(zenith, lin(0x2f6fd0), dayK * 0.5);
+      horizon = mixC(horizon, lin(0xd9e2e6), dayK * (1 - duskK) * 0.5);
+    }
+    this.scene.fog.near = anno ? 90 : 50; this.scene.fog.far = anno ? 320 : 175;
+    this.pu.uHaze.value.copy(horizon).lerp(sunCol, 0.15 * dayK);
+    this.wu.uHorizon.value.copy(horizon); this.wu.uZenith.value.copy(zenith);
     this.su.uSunDir.value.copy(sunDir);
     this.su.uZenith.value.copy(zenith);
     this.su.uHorizon.value.copy(horizon);
@@ -808,8 +947,13 @@ ${BRUSH_GLSL}`)
     this.pu.uNight.value = nightK;
     this.nightK = nightK;
 
-    // 阴影相机跟随视点
-    const ext = Math.min(36, Math.max(12, dist * 0.85));
+    this.updateEnv();
+    this.pu.uFocus.value = dist;
+    // 阴影相机跟随视点；精绘用 4096 阴影贴图、取景更紧
+    this.coarse ??= !!window.matchMedia?.('(pointer: coarse)').matches;
+    const want = anno && !this.coarse && this.quality !== 'low' && this.quality !== 'mid' ? 4096 : 2048;
+    if (this.sun.shadow.mapSize.x !== want) { this.sun.shadow.mapSize.set(want, want); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; }
+    const ext = Math.min(36, Math.max(12, dist * (anno ? 0.75 : 0.85)));
     this.sun.position.copy(target).addScaledVector(lightDir, 60);
     this.sun.target.position.copy(target);
     if (Math.abs(ext - this.shadowExt) > 0.5) {
@@ -818,6 +962,30 @@ ${BRUSH_GLSL}`)
       c.updateProjectionMatrix();
       this.shadowExt = ext;
     }
+  }
+
+  // 精绘：把天空着色器烘成环境贴图（PMREM），给建筑、地面做天光漫反射与高光；日色变了才重算
+  updateEnv() {
+    if (this.style !== 'anno') { if (this.scene.environment) { this.scene.environment = null; this.envKey = null; } return; }
+    const key = Math.round(this.dayTime * 160) + (this.envSnow ? 1000 : 0);
+    if (key === this.envKey && this.scene.environment) return;
+    if (this.scene.environment && this.time - (this.envAt ?? -9) < 0.5) return;   // 快进时最多半秒重算一次
+    this.envKey = key; this.envAt = this.time;
+    if (!this.pmrem) {
+      this.pmrem = new THREE.PMREMGenerator(this.renderer);
+      this.envScene = new THREE.Scene();
+      this.envScene.add(new THREE.Mesh(this.sky.geometry, this.sky.material));
+      // 下半球给一块草地色，地面反上来的光不至于发蓝
+      this.envGround = new THREE.Mesh(new THREE.CircleGeometry(500, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x2c3a1c }));
+      this.envGround.position.y = -8; this.envScene.add(this.envGround);
+    }
+    this.envGround.material.color.setRGB(0.17, 0.23, 0.11).multiplyScalar(0.25 + 0.75 * (1 - this.pu.uNight.value));
+    const old = this.envRT, z0 = this.su.uZenith.value.clone();
+    this.su.uZenith.value.lerp(this.su.uHorizon.value, 0.55);
+    this.envRT = this.pmrem.fromScene(this.envScene, 0.02, 0.1, 1000);
+    this.su.uZenith.value.copy(z0);
+    this.scene.environment = this.envRT.texture;
+    old?.dispose();
   }
 
   // ---------- 每帧 ----------
@@ -844,7 +1012,8 @@ ${BRUSH_GLSL}`)
     this.pu.uInk.value = this.ink ? 1 : 0;
     this.pu.uPaint.value = this.paint ? 1 : 0;
     this.pu.uOil.value = this.style === 'oil' ? 1 : 0;
-    BRUSH.value = { oil: 1, ink: 0.35, plain: 0 }[this.style];
+    this.pu.uAnno.value = ANNO.value = this.style === 'anno' ? 1 : 0;
+    BRUSH.value = { oil: 1, ink: 0.35, plain: 0, anno: 0 }[this.style];
     this.su.uPaint.value = this.paint ? 1 : 0;
     this.wu.uPaint.value = this.paint ? 1 : 0;
     this.updateLighting(rig.target, rig.dist);

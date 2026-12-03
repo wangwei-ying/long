@@ -14,6 +14,8 @@ float tFbm(vec2 p){ float v = 0.0, a = 0.5; for (int k = 0; k < 4; k++){ v += a 
 // 油画笔触画在模型表面上（世界坐标里的短笔痕 + 冷暖色斑 + 一点厚涂起伏），不再靠整屏滤镜
 // uBrush：油画 1、国画 0.35、写实 0
 export const BRUSH = { value: 1 };
+// 精绘（纪元式写实）：地形、水面、后期各自加细节
+export const ANNO = { value: 0 };
 export const BRUSH_GLSL = /* glsl */`
 uniform float uBrush;
 float brushH;

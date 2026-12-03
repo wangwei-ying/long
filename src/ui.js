@@ -27,7 +27,7 @@ const PORTRAITS = [['house', 'house', 3], ['well', 'well', 0], ['garden', 'garde
   ['firehouse', 'firehouse', 0], ['repair', 'repair', 0], ['levee', 'levee', 0],
   ...['textile', 'meadow', 'pigsty', 'coop', 'lumber', 'fishery', 'pasture', 'teagarden', 'grove', 'lacquer', 'quarry', 'mine', 'smithy', 'toolsmith', 'stable', 'brewery', 'herbs', 'apothecary', 'academy', 'opera', 'dock', 'pond', 'bamboo', 'rockery', 'lions', 'archway', 'pagoda'].map(t => [t, t, 0]), ['manor', 'manor', 0], ...['paddy', 'wheatfield', 'taxoffice', 'police'].map(t => [t, t, 0]), ['drumtower', 'drumtower', 2], ['wenmiao', 'wenmiao', 2]];
 const QUALITY = { auto: ['自', '自动'], high: ['高', '高'], mid: ['中', '中'], low: ['低', '低'] };
-const PAINT = { oil: ['油', '油画'], ink: ['墨', '国画'], plain: ['实', '写实'] };
+const PAINT = { anno: ['精', '精绘'], oil: ['油', '油画'], ink: ['墨', '国画'], plain: ['实', '写实'] };
 
 const GOODS = ALL_GOODS.map(g => [g, GOOD_NAME[g], g === 'food' ? 20 : 10]);
 
@@ -212,7 +212,7 @@ export class UI {
     $('#ov-flow').addEventListener('click', () => this.game.setFlow(!this.game.flowOn));
     $('#opt-trade').addEventListener('click', () => this.showSide($('#trade').hidden ? 'trade' : null));
     $('#opt-day').addEventListener('click', () => { const r = this.game.renderer; r.dayCycle = !r.dayCycle; if (!r.dayCycle) r.dayTime = 0.36; this.syncToggles(); });
-    $('#opt-paint').addEventListener('click', () => { const r = this.game.renderer; r.style = { oil: 'ink', ink: 'plain', plain: 'oil' }[r.style]; this.toast(`画风：${{ oil: '油画', ink: '国画', plain: '写实' }[r.style]}`, 'info'); this.syncToggles(); });
+    $('#opt-paint').addEventListener('click', () => { const r = this.game.renderer; r.style = { anno: 'oil', oil: 'ink', ink: 'plain', plain: 'anno' }[r.style]; try { localStorage.setItem('jiangshan-style', r.style); } catch {} this.toast(`画风：${PAINT[r.style][1]}`, 'info'); this.syncToggles(); });
     $('#opt-quality').addEventListener('click', () => {
       const r = this.game.renderer, q = { auto: 'high', high: 'mid', mid: 'low', low: 'auto' }[r.quality];
       r.setQuality(q);
@@ -249,7 +249,7 @@ export class UI {
     $('#opt-quality').setAttribute('aria-pressed', 'true');
     $('#opt-view').setAttribute('aria-expanded', !$('#viewpop').hidden);
     this.syncQualityTip();
-    $('#opt-paint').dataset.tip = `画风|点击在油画、国画、写实间切换`;
+    $('#opt-paint').dataset.tip = `画风|点击在精绘、油画、国画、写实间切换`;
     document.querySelectorAll('[data-speed]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.speed === this.sim.speed));
   }
 
