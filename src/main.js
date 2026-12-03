@@ -10,7 +10,7 @@ import { flowLinks } from './flow.js';
 import { fengshuiPreview } from './fsview.js';
 import { Tutorial, Advisor } from './tutorial.js';
 import { Minimap } from './minimap.js';
-import { loadAssets, assetStats } from './models.js';
+import { loadAssets, assetStats, upgradeTextures, hdStats } from './models.js';
 import { BUILDINGS, TOOL_ORDER, N, START_MONEY } from './config.js';
 
 const SAVE_KEY = 'jiangshan-save-v2';
@@ -377,6 +377,10 @@ class Game {
     await loadAssets(f => { if (msg) msg.textContent = `正在加载模型 ${Math.round(f * 100)}%（${(assetStats.bytes / 1048576).toFixed(1)} MB）`; });
     if (msg) msg.textContent = '';
     window.game = new Game();
+    // 先用低清开局，高清贴图后台慢慢补（开场卡片上显示进度，进了游戏就不打扰）
+    window.hdStats = hdStats;
+    upgradeTextures(f => { if (msg) msg.textContent = f < 1 ? `高清贴图后台加载中 ${Math.round(f * 100)}%（${(hdStats.bytes / 1048576).toFixed(1)} MB）` : ''; })
+      .catch(e => console.warn('高清贴图没加载成', e));
   } catch (e) {
     console.error(e);
     if (msg) {

@@ -127,13 +127,16 @@ node tools/assets/export_assets.mjs          # 程序建模源头 → tools/asse
 python -m pip install bpy==5.1.2             # Blender 的 Python 版（需 Python 3.13），装一次
 python tools/assets/bake_assets.py           # Blender 无界面烘焙 → assets/models/*.glb（全部约 20 分钟，可只给模型名）
 node tools/assets/compress.mjs               # gltfpack 压缩几何
+python3 tools/assets/split_hd.py             # 精绘大图集挪到 assets/models_hd/，assets/models/ 换成四分之一贴图的低清版
 ```
 
-精绘街区（民居四级、集市、粮仓）用 `JS_HQ=1` 烘焙：倒角、2048 图集、另烘粗糙度，材质叠真实贴图。贴图是用生图 API 生成的中式写实材质（白灰墙、青砖、朱漆木、旧木板、青石板、夯土、茅草、小青瓦），做成无缝平铺，再由色图推算高度图和粗糙度图，成品在 `tools/assets/tex/cn_*.jpg`：
+加载：先下 `assets/models/` 的低清版开局，进游戏后后台每次两个地补 `assets/models_hd/`（清单 `index.json`），下好一个就把贴图换进该模型共用的那份材质，全城同款一起变清晰；取不到就一直用低清。单页版只带低清。
+
+全部建筑用 `JS_HQ=1` 烘焙：倒角、2048 图集（环境光遮蔽半分辨率烘焙再放大）、另烘粗糙度，材质叠真实贴图；石作朝上的面铺青石板、侧面砌青砖。贴图是用生图 API 生成的中式写实材质（白灰墙、青砖、朱漆木、旧木板、青石板、夯土、茅草、小青瓦），做成无缝平铺，再由色图推算高度图和粗糙度图，成品在 `tools/assets/tex/cn_*.jpg`：
 
 ```bash
 OPENAI_IMAGE_KEY=... python3 tools/assets/gen_textures.py            # 生成全部（已有的跳过；--force 重生；可只给名字）
-JS_HQ=1 python tools/assets/bake_assets.py house1 house2 house3 house4 market granary
+JS_HQ=1 python tools/assets/bake_assets.py <建筑名...>   # 只烘建筑；步行者、动物、树干照常不加 JS_HQ
 ```
 
 - `tools/assets/source.js`、`roofs.js`、`tree_source.js`：程序建模源头，只在导出时运行，不打进游戏

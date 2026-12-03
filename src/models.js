@@ -14,6 +14,7 @@ const GLOW = { window: applyDetail(glow(0x6b5a3a, 0xffc46b), 'lattice'), lantern
 
 let manifest = null;
 const T = {};          // 模型名 → 模板（gltf 场景）
+const MAT = {};        // 模型名 → 它那一份材质（全城同款共用，后台换高清贴图时直接改它）
 export const assetStats = { count: 0, bytes: 0, ms: 0 };
 // 下载地址：单页版用内嵌的 data URL；网页版先从本站取，取不到再走 jsDelivr 的 GitHub 镜像（国内访问 github.io 不稳时）
 const MIRRORS = ['cdn', 'fastly', 'gcore'].map(h => `https://${h}.jsdelivr.net/gh/wangwei-ying/long@main/`);
@@ -100,6 +101,37 @@ export async function loadAssets(onProgress = () => {}) {
   assetStats.ms = Math.round(performance.now() - t0);
 }
 
+// 先下低清、进游戏后后台补高清：assets/models_hd/ 里是精绘大图集版（清单 index.json），
+// 下好一个就把它的贴图换进那一份共用材质，全城同款建筑一起变清晰。取不到就一直用低清，不报错
+export const hdStats = { total: 0, done: 0, bytes: 0 };
+export async function upgradeTextures(onProgress = () => {}) {
+  if (typeof window !== 'undefined' && window.__ASSETS && !window.__ASSETS['models_hd/index.json']) return;   // 单页版没带高清
+  let names;
+  try { names = (await fetchAsset('models_hd/index.json', 'json')).filter(n => MAT[n]); } catch { return; }
+  hdStats.total = names.length;
+  const loader = new GLTFLoader();
+  if (!window.__ASSETS) loader.setMeshoptDecoder((await import('../vendor/addons/meshopt_decoder.module.js')).MeshoptDecoder);
+  let next = 0;
+  const worker = async () => {
+    while (next < names.length) {
+      const n = names[next++];
+      try {
+        const buf = await fetchAsset(`models_hd/${n}.glb`);
+        hdStats.bytes += buf.byteLength;
+        let src = null;
+        (await loader.parseAsync(buf, '')).scene.traverse(o => { if (!src && o.isMesh && o.material.map) src = o.material; });
+        const mat = MAT[n];
+        if (src) for (const k of ['map', 'normalMap', 'roughnessMap']) {
+          if (!src[k] || !mat[k]) continue;   // 低清高清带的贴图种类一致；不一致就不换，免得重编着色器
+          const old = mat[k]; src[k].anisotropy = k === 'map' ? 8 : 4; mat[k] = src[k]; old.dispose();
+        }
+      } catch (e) { console.warn(`高清贴图 ${n} 没取到，继续用低清`, e.message); }
+      onProgress(++hdStats.done / names.length, n);
+    }
+  };
+  await Promise.all([worker(), worker()]);   // 同时只下两个，不跟游戏抢带宽
+}
+
 // 压缩后的模型：带名字的节点下挂着网格，网格带一个反量化变换。把这层变换烘进几何（转成浮点），网格归位，
 // 之后「名字节点 → 网格」的关系就简单了：腿的关节、货堆开关、实例池都直接用
 function flatten(mesh) {
@@ -133,6 +165,7 @@ function prepare(name, scene) {
       mat = new THREE.MeshStandardMaterial({ map: m.map, normalMap: m.normalMap || null, roughnessMap: m.roughnessMap || null, roughness: m.roughnessMap ? 1 : 0.85, metalness: 0, side: THREE.DoubleSide });
       if (m.roughnessMap) m.map.anisotropy = 8;
       if (m.normalMap) mat.normalScale.copy(m.normalScale);
+      MAT[name] = mat;
       applyDetail(mat, 'plain');
       if (['building', 'prop', 'trunk', 'ruin'].includes(manifest.assets[name].cat)) applySnow(mat);   // 冬天屋顶、树枝积雪
     }

@@ -39,6 +39,16 @@ function assetScript() {
       execFileSync(gltfpack, ['-i', join(dir, 'models', f), '-o', join(outDir, 'assets', 'models', f), '-kn', '-km'], { stdio: 'pipe' });
       map[`models/${f}`] = `assets/models/${f}`;
     }
+    const hd = join(dir, 'models_hd');   // 高清贴图版：进游戏后后台补
+    if (existsSync(join(hd, 'index.json'))) {
+      mkdirSync(join(outDir, 'assets', 'models_hd'), { recursive: true });
+      copyFileSync(join(hd, 'index.json'), join(outDir, 'assets', 'models_hd', 'index.json'));
+      map['models_hd/index.json'] = 'assets/models_hd/index.json';
+      for (const f of readdirSync(hd).filter(f => f.endsWith('.glb'))) {
+        execFileSync(gltfpack, ['-i', join(hd, f), '-o', join(outDir, 'assets', 'models_hd', f), '-kn', '-km'], { stdio: 'pipe' });
+        map[`models_hd/${f}`] = `assets/models_hd/${f}`;
+      }
+    }
     return `<script>window.__ASSETS = ${JSON.stringify(map)};</script>\n`;
   }
   for (const f of readdirSync(join(dir, 'models')).filter(f => f.endsWith('.glb'))) {
@@ -65,5 +75,5 @@ mkdirSync(outDir, { recursive: true });
 writeFileSync(join(outDir, 'index.html'), `${head}\n${body}\n`);
 const rel = MULTI ? 'dist/web/index.html' : 'dist/index.html';
 let total = Buffer.byteLength(head + body);
-if (MULTI) for (const f of readdirSync(join(outDir, 'assets', 'models'))) total += statSync(join(outDir, 'assets', 'models', f)).size;
+if (MULTI) for (const d of ['models', 'models_hd']) if (existsSync(join(outDir, 'assets', d))) for (const f of readdirSync(join(outDir, 'assets', d))) total += statSync(join(outDir, 'assets', d, f)).size;
 console.log(`${rel}  ${(Buffer.byteLength(head + body) / 1024).toFixed(1)} KB${MULTI ? `，连同资源共 ${(total / 1048576).toFixed(1)} MB` : ''}`);

@@ -123,6 +123,14 @@ def nodes_for(mat, part):
     if HQ and kind in TEX and kind not in ('tile', 'glaze'):
         texname, rep = TEX[kind]
         ph = photo(texname, mapping(obj.outputs['Object'], (rep, rep, rep)))
+        if kind == 'stone':
+            # 石作：朝上的面（台基、台阶面、地面）铺青石板，侧面砌青砖
+            geo = N.new('ShaderNodeNewGeometry'); gs = N.new('ShaderNodeSeparateXYZ'); L.new(geo.outputs['Normal'], gs.inputs[0])
+            top = math_('GREATER_THAN', gs.outputs[2], 0.7)
+            ph2 = photo('cn_bluestone', mapping(obj.outputs['Object'], (3.0, 3.0, 3.0)))
+            ph = dict(ph, detail=mix_color(ph['detail'], ph2['detail'], top),
+                      h=math_('ADD', ph['h'], math_('MULTIPLY', math_('SUBTRACT', ph2['h'], ph['h']), top)),
+                      r=math_('ADD', ph['r'], math_('MULTIPLY', math_('SUBTRACT', ph2['r'], ph['r']), top)))
         col = mul_rgb(col, ph['detail'])
         if kind == 'plaster':
             # 白灰墙：斑驳剥落处露出青砖、墙根返潮泥渍、檐下雨痕
@@ -308,7 +316,8 @@ def bake_asset(name):
         if cat in ('building', 'walker', 'animal', 'trunk'):
             bpy.ops.mesh.primitive_plane_add(size=4.0, location=(0, 0, -0.001)); ground = bpy.context.object
         col_img = bpy.data.images.new('col', res, res, alpha=False)
-        ao_img = bpy.data.images.new('ao', res, res, alpha=False, float_buffer=True); ao_img.colorspace_settings.name = 'Non-Color'
+        ao_res = res // 2 if res >= 2048 else res   # 环境光遮蔽很柔，大图集用半分辨率烘焙再放大，省四分之三时间
+        ao_img = bpy.data.images.new('ao', ao_res, ao_res, alpha=False, float_buffer=True); ao_img.colorspace_settings.name = 'Non-Color'
         def set_target(img):
             for m in mats.values():
                 nt = m.node_tree
@@ -336,6 +345,7 @@ def bake_asset(name):
             set_target(rough_img); sc.cycles.samples = 2
             bpy.ops.object.bake(type='ROUGHNESS', use_clear=True)
             rough_img.scale(res // 2, res // 2)
+        if ao_res != res: ao_img.scale(res, res)
         c = np.array(col_img.pixels[:]).reshape(-1, 4); a = np.array(ao_img.pixels[:]).reshape(-1, 4)[:, :1]
         ao = 0.38 + 0.62 * np.clip(a, 0, 1) ** 0.8
         srgb = lin_to_srgb(srgb_to_lin(c[:, :3]) * ao)
