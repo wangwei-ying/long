@@ -24,7 +24,7 @@ const sources = rel => {
 // 单页版内嵌的资源直接解码，不用 fetch（预览页的内容安全策略不许页面发请求）
 async function inlineBytes(rel) {
   const d = typeof window !== 'undefined' && window.__ASSETS?.[rel];
-  if (!d) return null;
+  if (!d || !d.startsWith('data:')) return null;   // 多文件版给的是相对地址，照常 fetch
   const bin = atob(d.slice(d.indexOf(',') + 1)), u = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
   if (!d.startsWith('data:application/gzip')) return u.buffer;
@@ -129,7 +129,9 @@ function prepare(name, scene) {
     const m = o.material;
     if (m.map && !mat) {
       m.map.anisotropy = 4;
-      mat = new THREE.MeshStandardMaterial({ map: m.map, normalMap: m.normalMap || null, roughness: 0.85, metalness: 0, side: THREE.DoubleSide });
+      // 精绘烘焙的模型带粗糙度贴图（glTF 的 metallicRoughness，粗糙度在 G 通道）
+      mat = new THREE.MeshStandardMaterial({ map: m.map, normalMap: m.normalMap || null, roughnessMap: m.roughnessMap || null, roughness: m.roughnessMap ? 1 : 0.85, metalness: 0, side: THREE.DoubleSide });
+      if (m.roughnessMap) m.map.anisotropy = 8;
       if (m.normalMap) mat.normalScale.copy(m.normalScale);
       applyDetail(mat, 'plain');
       if (['building', 'prop', 'trunk', 'ruin'].includes(manifest.assets[name].cat)) applySnow(mat);   // 冬天屋顶、树枝积雪

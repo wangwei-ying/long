@@ -10,11 +10,40 @@ CACHE = os.path.join(ROOT, 'tools', 'assets', '.cache')
 OUT = os.path.join(ROOT, 'assets', 'models')
 os.makedirs(OUT, exist_ok=True)
 LOD_RATIO = 0.3
+# 精绘：用 Poly Haven（CC0）的真实贴图做表面细节（tools/assets/fetch_textures.sh 下载到 tools/assets/tex/）
+# 设环境变量 JS_HQ=1 时启用：倒角、真实贴图、2048 烘焙、另烘粗糙度
+TEX_DIR = os.path.join(ROOT, 'tools', 'assets', 'tex')
+HQ = os.environ.get('JS_HQ') == '1' and os.path.isdir(TEX_DIR)
+# 材质种类 → (贴图, 每格重复次数)。一格约十米。贴图由 gen_textures.py 用生图 API 生成（中式写实：白灰墙、青砖、朱漆、青石板、小青瓦…）
+TEX = {
+    'plaster': ('cn_lime_wall', 3.5), 'stone': ('cn_grey_brick', 4.0), 'paving': ('cn_bluestone', 3.0),
+    'wood': ('cn_old_wood', 5.0), 'timber': ('cn_red_lacquer', 5.0), 'thatch': ('cn_thatch', 3.0), 'earth': ('cn_rammed_earth', 3.0),
+}
+ROOF_TEX, ROOF_REP = 'cn_roof_tiles', (15 / 11.0, 17 / 40.0)   # 生成的瓦面一张约 11 垄、40 层
+_img_cache, _mean_cache = {}, {}
+def tex_img(name, kind):
+    key = f'{name}_{kind}'
+    try:
+        if key in _img_cache and _img_cache[key].name in bpy.data.images: return _img_cache[key]
+    except ReferenceError: pass   # 换模型时场景清空，缓存里的图已被释放
+    path = os.path.join(TEX_DIR, f'{name}_{kind}.jpg')
+    if not os.path.exists(path): path = os.path.join(TEX_DIR, f'{name}_{kind}_2k.jpg')
+    img = bpy.data.images.load(path, check_existing=True)
+    if kind != 'diff': img.colorspace_settings.name = 'Non-Color'
+    _img_cache[key] = img
+    return img
+def tex_mean(name, kind):
+    key = f'{name}_{kind}'
+    if key not in _mean_cache:
+        a = np.array(tex_img(name, kind).pixels[:], dtype=np.float32).reshape(-1, 4)[::7, :3]
+        _mean_cache[key] = np.maximum(a.mean(axis=0), 1e-3)
+    return _mean_cache[key]
 
 def to_blender(x, y, z):  # three（Y 朝上）→ Blender（Z 朝上）；glTF 导出时再转回来
     return (x, -z, y)
 
 def res_for(name, cat, size):
+    if HQ and cat == 'building': return 2048
     if cat == 'building':
         if name.startswith('house'): return 768 if int(name[5:]) >= 3 else 512
         if name.startswith(('drumtower', 'wenmiao')): return 1024 if name.endswith('2') else 768   # 大工程：落成的模型细节多
@@ -68,6 +97,53 @@ def nodes_for(mat, part):
     height = None   # 凹凸高度：烘成法线贴图
     kind = part['kind']; key = part['key']
     X, Y, Z = sep.outputs[0], sep.outputs[1], sep.outputs[2]   # Blender 坐标：Z 朝上
+
+    # ---- 精绘：真实贴图只取细节（色图除以它的平均色），整体颜色仍是模型原色 ----
+    def photo(texname, vec, proj='BOX'):
+        out = {}
+        for k in ('diff', 'disp', 'rough'):
+            t = N.new('ShaderNodeTexImage'); t.image = tex_img(texname, k); t.projection = proj
+            if proj == 'BOX': t.projection_blend = 0.25
+            t.interpolation = 'Linear'; L.new(vec, t.inputs['Vector']); out[k] = t.outputs['Color']
+        m = tex_mean(texname, 'diff')
+        norm = N.new('ShaderNodeMix'); norm.data_type = 'RGBA'; norm.blend_type = 'MULTIPLY'; norm.inputs['Factor'].default_value = 1
+        L.new(out['diff'], norm.inputs[6]); norm.inputs[7].default_value = (1 / m[0], 1 / m[1], 1 / m[2], 1)
+        out['detail'] = norm.outputs[2]
+        bw = N.new('ShaderNodeRGBToBW'); L.new(out['disp'], bw.inputs[0]); out['h'] = bw.outputs[0]
+        rbw = N.new('ShaderNodeRGBToBW'); L.new(out['rough'], rbw.inputs[0]); out['r'] = rbw.outputs[0]
+        out['rmean'] = float(tex_mean(texname, 'rough').mean())
+        return out
+    def mul_rgb(a, b):
+        mx = N.new('ShaderNodeMix'); mx.data_type = 'RGBA'; mx.blend_type = 'MULTIPLY'; mx.inputs['Factor'].default_value = 1
+        L.new(a, mx.inputs[6]); L.new(b, mx.inputs[7]); return mx.outputs[2]
+    def set_rough(ph, lo=0.25, hi=1.0):
+        r = math_('MULTIPLY', ph['r'], part['rough'] / max(ph['rmean'], 0.05))
+        r = math_('MINIMUM', math_('MAXIMUM', r, lo), hi)
+        L.new(r, bsdf.inputs['Roughness'])
+    if HQ and kind in TEX and kind not in ('tile', 'glaze'):
+        texname, rep = TEX[kind]
+        ph = photo(texname, mapping(obj.outputs['Object'], (rep, rep, rep)))
+        col = mul_rgb(col, ph['detail'])
+        if kind == 'plaster':
+            # 白灰墙：斑驳剥落处露出青砖、墙根返潮泥渍、檐下雨痕
+            ph2 = photo('cn_grey_brick', mapping(obj.outputs['Object'], (4.0, 4.0, 4.0)))
+            # 只在墙脚一带零星剥落（墙脚返潮最容易掉皮）
+            low = math_('LESS_THAN', math_('ADD', Z, math_('MULTIPLY', noise(obj.outputs['Object'], 9, 2), 0.12)), 0.2)
+            peel = math_('MULTIPLY', math_('GREATER_THAN', noise(obj.outputs['Object'], 7.0, 4, 0.55), 0.68), low)
+            col = mix_color(col, mul_rgb(mul_color(base.outputs[0], math_('ADD', 0, 0.42)), ph2['detail']), math_('MULTIPLY', peel, 0.85))
+            grime = math_('LESS_THAN', math_('ADD', Z, math_('MULTIPLY', noise(obj.outputs['Object'], 12, 2), 0.05)), 0.07)
+            col = mix_color(col, mul_color(col, math_('ADD', 0, 0.55)), math_('MULTIPLY', grime, 0.8))
+            streak = math_('MULTIPLY', noise(mapping(obj.outputs['Object'], (30, 30, 1.5)), 1.0, 2), 1.0)
+            col = mix_color(col, mul_color(col, math_('ADD', 0, 0.82)), math_('MULTIPLY', math_('GREATER_THAN', streak, 0.62), 0.5))
+            height = math_('ADD', ph['h'], math_('MULTIPLY', peel, 0.4))
+        else:
+            height = ph['h']
+        set_rough(ph)
+        L.new(col, bsdf.inputs['Base Color'])
+        bump = N.new('ShaderNodeBump'); bump.inputs['Strength'].default_value = 0.8 if kind in ('stone', 'paving', 'thatch') else 0.5
+        bump.inputs['Distance'].default_value = 0.006
+        L.new(height, bump.inputs['Height']); L.new(bump.outputs['Normal'], bsdf.inputs['Normal'])
+        return bsdf
     if kind in ('tile', 'glaze') and part.get('R'):
         uv = N.new('ShaderNodeUVMap'); uv.uv_map = 'roof'
         rs = N.new('ShaderNodeSeparateXYZ'); L.new(uv.outputs[0], rs.inputs[0])
@@ -80,10 +156,20 @@ def nodes_for(mat, part):
         height = math_('ADD', math_('MULTIPLY', row, 0.7), math_('MULTIPLY', course, 0.3))
         jitter = remap(noise(mapping(obj.outputs['Object'], (40, 40, 40)), 1.0, 1), 0.9, 1.08)
         col = mul_color(col, math_('MULTIPLY', shade, jitter))
+        if HQ:
+            # 瓦面质感：瓦片的釉色、风化、青苔，沿屋面 UV 铺（一垄宽约一片瓦）
+            ruv = N.new('ShaderNodeMapping'); ruv.inputs['Scale'].default_value = (ROOF_REP[0], ROOF_REP[1], 1); L.new(uv.outputs[0], ruv.inputs['Vector'])
+            ph = photo(ROOF_TEX, ruv.outputs[0], proj='FLAT')
+            gray = N.new('ShaderNodeRGBToBW'); L.new(ph['detail'], gray.inputs[0])
+            col = mix_color(col, mul_rgb(col, ph['detail']), 0.75 if kind == 'tile' else 0.3)
+            height = math_('ADD', height, math_('MULTIPLY', ph['h'], 0.35))
+            set_rough(ph, 0.3 if kind == 'glaze' else 0.5)
         if kind == 'tile':  # 青苔、雨痕
-            moss = math_('GREATER_THAN', noise(obj.outputs['Object'], 4.0, 4), 0.62)
-            col = mix_color(col, mul_color(col, math_('ADD', 0, 0.9)), 0.0)
-            col = mix_color(col, (0.16, 0.2, 0.12, 1), math_('MULTIPLY', moss, 0.35))
+            mr = N.new('ShaderNodeMapRange'); mr.clamp = True   # 细碎、边缘柔和的青苔，只把瓦色往暗绿里压
+            L.new(noise(obj.outputs['Object'], 10.0, 4), mr.inputs['Value']); mr.inputs['From Min'].default_value = 0.6; mr.inputs['From Max'].default_value = 0.75
+            tint = N.new('ShaderNodeMix'); tint.data_type = 'RGBA'; tint.blend_type = 'MULTIPLY'; tint.inputs['Factor'].default_value = 1
+            L.new(col, tint.inputs[6]); tint.inputs[7].default_value = (0.85, 1.0, 0.62, 1)
+            col = mix_color(col, tint.outputs[2], math_('MULTIPLY', mr.outputs['Result'], 0.55))
     elif kind == 'thatch':
         rs = mapping(obj.outputs['Object'], (70, 70, 6))
         st = noise(rs, 1.0, 2, 0.6, 2.0)
@@ -125,8 +211,9 @@ def nodes_for(mat, part):
     else:
         col = mul_color(col, remap(noise(obj.outputs['Object'], 18, 3), 0.9, 1.08))
     # 统一的油画笔触：方向性的短笔痕，冷暖微变
-    brush = noise(mapping(obj.outputs['Object'], (9, 9, 60)), 1.0, 2, 0.5, 1.2)
-    col = mul_color(col, remap(brush, 0.9, 1.08))
+    if not HQ:
+        brush = noise(mapping(obj.outputs['Object'], (9, 9, 60)), 1.0, 2, 0.5, 1.2)
+        col = mul_color(col, remap(brush, 0.9, 1.08))
     L.new(col, bsdf.inputs['Base Color'])
     if height is not None:
         bump = N.new('ShaderNodeBump'); bump.inputs['Strength'].default_value = 0.6; bump.inputs['Distance'].default_value = 0.004
@@ -197,6 +284,13 @@ def bake_asset(name):
             for o in objs:
                 if len(o.data.polygons) > 120: decimate(o, 0.45 if cat != 'trunk' else 0.5)   # 树干大半被叶团遮住，地图大了树多，减一半面
     bake = [o for r, objs in roles.items() if not (r.startswith('glow__') or r == 'geom') for o in objs]
+    if HQ and cat == 'building':
+        for o in bake:
+            if len(o.data.polygons) > 400: continue   # 屋顶等曲面本来就够细
+            bv = o.modifiers.new('bevel', 'BEVEL'); bv.width = 0.006; bv.segments = 2; bv.limit_method = 'ANGLE'
+            bv.angle_limit = math.radians(40); bv.use_clamp_overlap = True
+            bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active = o
+            bpy.ops.object.modifier_apply(modifier='bevel')
     final_mat = None
     if bake:
         # 所有要烘焙的部件一起展 UV、共用一张图集
@@ -236,6 +330,12 @@ def bake_asset(name):
             set_target(nrm_img); sc.cycles.samples = 2
             bpy.ops.object.bake(type='NORMAL', normal_space='TANGENT', use_clear=True)
             nrm_img.scale(res // 2, res // 2)   # 法线贴图半分辨率，省体积
+        rough_img = None
+        if HQ and cat == 'building':
+            rough_img = bpy.data.images.new(f'{name}_r', res, res, alpha=False); rough_img.colorspace_settings.name = 'Non-Color'
+            set_target(rough_img); sc.cycles.samples = 2
+            bpy.ops.object.bake(type='ROUGHNESS', use_clear=True)
+            rough_img.scale(res // 2, res // 2)
         c = np.array(col_img.pixels[:]).reshape(-1, 4); a = np.array(ao_img.pixels[:]).reshape(-1, 4)[:, :1]
         ao = 0.38 + 0.62 * np.clip(a, 0, 1) ** 0.8
         srgb = lin_to_srgb(srgb_to_lin(c[:, :3]) * ao)
@@ -246,6 +346,10 @@ def bake_asset(name):
         b = final_mat.node_tree.nodes['Principled BSDF']; b.inputs['Roughness'].default_value = 0.85
         tex = final_mat.node_tree.nodes.new('ShaderNodeTexImage'); tex.image = final
         final_mat.node_tree.links.new(tex.outputs['Color'], b.inputs['Base Color'])
+        if rough_img:
+            rt = final_mat.node_tree.nodes.new('ShaderNodeTexImage'); rt.image = rough_img
+            sepc = final_mat.node_tree.nodes.new('ShaderNodeSeparateColor')
+            final_mat.node_tree.links.new(rt.outputs['Color'], sepc.inputs[0]); final_mat.node_tree.links.new(sepc.outputs['Green'], b.inputs['Roughness'])
         if nrm_img:
             ntex = final_mat.node_tree.nodes.new('ShaderNodeTexImage'); ntex.image = nrm_img
             nmap = final_mat.node_tree.nodes.new('ShaderNodeNormalMap'); nmap.uv_map = 'bake'

@@ -2,3 +2,7 @@ node_modules/
 dist/
 tools/blender/.cache/
 tools/assets/.cache/
+__pycache__/
+# 贴图：只提交生图生成的 cn_* 成品；原图和下载的参考贴图不提交
+tools/assets/tex/*
+!tools/assets/tex/cn_*.jpg

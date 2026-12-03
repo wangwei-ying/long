@@ -18,7 +18,7 @@ const r4 = v => Math.round(v * 1e4) / 1e4;
 
 // 一个网格 → 部件（顶点换算到所属节点的局部坐标）
 function part(mesh, rootInv, role, loc = [0, 0, 0]) {
-  const mat = mesh.material, key = NAME.get(mat) || 'anon';
+  const mat = mesh.material, key = NAME.get(mat) || (mat.color ? 'c' + mat.color.getHexString() : 'anon');   // 没登记名字的材质按颜色区分，免得烘焙时并成一种
   const geo = mesh.geometry, pos = geo.attributes.position, nrm = geo.attributes.normal, roof = geo.attributes.aRoof;
   const m4 = new THREE.Matrix4().multiplyMatrices(rootInv, mesh.matrixWorld);
   const n3 = new THREE.Matrix3().getNormalMatrix(m4);

@@ -400,6 +400,123 @@ function animal(g, kind, x, z, bounds, mode = 'wander', ry = 0) {
 }
 
 // ---------- 民居 ----------
+
+// ---------- 生活细节（精绘）：门脸、对联、台阶、柴垛、水缸、晾衣、篱笆、菜畦…… ----------
+const DM = { paper: std(0xb3261c, 0.85), gold: std(0xc9963a, 0.5), vat: std(0x2c2a27, 0.35), water: std(0x2e4a4c, 0.08), log: D(std(0x8a6a48, 0.95), 'wood'), cut: std(0xc9a77a, 0.9), sack: D(std(0xd3c4a0, 1), 'thatch'), pot: D(std(0x9a5a3a, 0.8), 'earth') };
+// 门：门框、门槛、门簪、对联（左右）+ 横批 + 门上「福」
+function doorway(g, x, y, z, w, h, opts = {}) {
+  const t = 0.014;
+  for (const s of [-1, 1]) box(g, 0.018, h + 0.01, t, M.timber, x + s * (w / 2 + 0.009), y, z + 0.002);
+  box(g, w + 0.05, 0.02, t, M.timber, x, y + h, z + 0.002);
+  box(g, w + 0.02, 0.012, 0.03, M.stone, x, y, z + 0.008);
+  for (const s of [-0.3, 0.3]) cyl(g, 0.007, 0.007, 0.012, 8, M.ridgeGold, x + s * w, y + h + 0.004, z + 0.014);
+  if (opts.couplet !== false) {
+    for (const s of [-1, 1]) box(g, 0.022, h * 0.72, 0.003, DM.paper, x + s * (w / 2 + 0.032), y + h * 0.16, z + 0.004);
+    box(g, w * 0.8, 0.022, 0.003, DM.paper, x, y + h + 0.022, z + 0.004);
+    const fu = box(g, 0.03, 0.03, 0.003, DM.paper, x, y + h * 0.58, z + 0.008); fu.rotation.z = Math.PI / 4;
+    box(g, 0.012, 0.012, 0.002, DM.gold, x, y + h * 0.58 + 0.003, z + 0.011);
+  }
+}
+// 窗：窗框 + 窗台
+function windowFrame(g, x, y, z, w, h) {
+  for (const s of [-1, 1]) box(g, 0.012, h + 0.012, 0.012, M.timber, x + s * (w / 2 + 0.006), y - 0.006, z + 0.004);
+  box(g, w + 0.03, 0.012, 0.012, M.timber, x, y + h, z + 0.004);
+  box(g, w + 0.04, 0.012, 0.026, M.wood, x, y - 0.012, z + 0.01);
+}
+// 台阶：n 级，宽 w，朝 +z
+function steps(g, x, z, w, n = 2, ry = 0) {
+  const s = new THREE.Group();
+  for (let k = 0; k < n; k++) box(s, w - k * 0.02, 0.022 * (n - k), 0.045, M.stone, 0, 0, k * -0.04);
+  s.position.set(x, 0, z); s.rotation.y = ry; g.add(s);
+}
+// 柴垛：一摞横放的柴，端面露出浅色木茬
+function woodpile(g, x, z, ry = 0, rows = 3, cols = 4) {
+  const s = new THREE.Group(), r = 0.016, L = 0.18;
+  for (let a = 0; a < rows; a++) for (let b = 0; b < cols - (a % 2); b++) {
+    const px = (b - (cols - 1) / 2) * r * 2 + (a % 2) * r, py = r + a * r * 1.7;
+    const lg = add(s, cylGeo(r, r, L, 8), DM.log, px, py, -L / 2); lg.rotation.x = Math.PI / 2; lg.position.set(px, py, -L / 2);
+    const end = add(s, cylGeo(r * 0.92, r * 0.92, 0.003, 8), DM.cut, px, py, L / 2); end.rotation.x = Math.PI / 2; end.position.set(px, py, L / 2 - 0.001);
+  }
+  box(s, cols * r * 2 + 0.02, 0.012, L + 0.03, M.wood, 0, 0, 0);
+  s.position.set(x, 0, z); s.rotation.y = ry; g.add(s);
+}
+// 大水缸（黑釉，盛着水）
+function waterVat(g, x, z, s = 1) {
+  const v = add(g, latheGeo('vat', [[0.0, 0], [0.045, 0], [0.07, 0.04], [0.075, 0.08], [0.068, 0.11], [0.072, 0.115], [0.0, 0.115]], 14), DM.vat, x, 0, z);
+  v.scale.setScalar(s);
+  add(g, cylGeo(0.064 * s, 0.064 * s, 0.003, 14), DM.water, x, 0.104 * s, z);
+}
+// 盆栽：陶盆 + 一团叶
+function pottedPlant(g, x, z, s = 1, y = 0) {
+  add(g, cylGeo(0.03 * s, 0.022 * s, 0.035 * s, 10), DM.pot, x, y, z);
+  g.add(foliageSprite(0, 0.045 * s, x, y + 0.06 * s, z));
+}
+// 晾衣竿：两根竹竿一根横杆，挂几件衣服
+function laundry(g, x, z, len, ry = 0) {
+  const s = new THREE.Group();
+  for (const e of [-len / 2, len / 2]) cyl(s, 0.006, 0.007, 0.26, 6, M.bamboo, e, 0, 0);
+  const bar = add(s, cylGeo(0.004, 0.004, len, 6), M.bamboo, 0, 0.25, 0); bar.rotation.z = Math.PI / 2; bar.position.set(0, 0.25, 0);
+  const cl = [M.clothBlue, M.cocoon, M.clothOchre, M.clothBlue, M.clothRed];
+  for (let k = 0; k < Math.max(2, Math.floor(len / 0.08)); k++) box(s, 0.05, 0.07 + (k % 2) * 0.02, 0.004, cl[k % cl.length], -len / 2 + 0.05 + k * 0.08, 0.17 - (k % 2) * 0.02, 0);
+  s.position.set(x, 0, z); s.rotation.y = ry; g.add(s);
+}
+// 竹篱笆：一段，从 (x0,z) 到 (x1,z)
+function bambooFence(g, x0, x1, z, h = 0.1) {
+  const n = Math.max(2, Math.round(Math.abs(x1 - x0) / 0.035));
+  for (let k = 0; k <= n; k++) { const m = box(g, 0.008, h + (k % 2) * 0.012, 0.008, M.bamboo, x0 + (x1 - x0) * k / n, 0, z); m.rotation.y = k * 0.7; }
+  for (const y of [h * 0.35, h * 0.8]) box(g, Math.abs(x1 - x0), 0.007, 0.007, M.wood, (x0 + x1) / 2, y, z + 0.006);
+}
+function bambooFenceZ(g, x, z0, z1, h = 0.1) {
+  const s = new THREE.Group(); bambooFence(s, z0, z1, 0, h); s.rotation.y = -Math.PI / 2; s.position.set(x, 0, 0); g.add(s);
+}
+// 菜畦：几垄土上长着菜
+function vegPatch(g, x, z, w, d) {
+  box(g, w, 0.02, d, M.dirt, x, 0, z);
+  for (let r = 0; r < 3; r++) for (let k = 0; k < Math.floor(w / 0.05); k++) {
+    const m = add(g, coneGeo(0.016, 0.03, 5), r % 2 ? M.leaf : M.bamboo, x - w / 2 + 0.03 + k * 0.05, 0.02, z - d / 2 + (r + 0.5) * d / 3); m.rotation.y = k;
+  }
+}
+// 农具靠墙
+function hoe(g, x, z, ry = 0) {
+  const s = new THREE.Group();
+  const h = add(s, cylGeo(0.005, 0.005, 0.24, 6), M.wood, 0, 0, 0); h.rotation.z = 0.25;
+  box(s, 0.04, 0.012, 0.025, M.iron, -0.055, 0.22, 0.0);
+  s.position.set(x, 0, z); s.rotation.y = ry; g.add(s);
+}
+// 檐下挂的一串辣椒 / 玉米
+function hangString(g, x, y, z, mat = DM.paper, n = 6) {
+  box(g, 0.003, 0.012 * n + 0.02, 0.003, M.straw, x, y - 0.012 * n - 0.02, z);
+  for (let k = 0; k < n; k++) { const m = add(g, sphGeo(0.009), mat, x + (k % 2 ? 0.006 : -0.006), y - 0.012 * (k + 1), z); m.scale.set(0.8, 1.3, 0.8); }
+}
+// 石桌两凳
+function stoneTable(g, x, z) {
+  cyl(g, 0.02, 0.028, 0.06, 10, M.stone, x, 0, z); cyl(g, 0.055, 0.055, 0.012, 14, M.stone, x, 0.06, z);
+  for (const [dx, dz] of [[0.08, 0], [-0.08, 0.02]]) cyl(g, 0.02, 0.024, 0.04, 10, M.stone, x + dx, 0, z + dz);
+}
+// 麻袋
+function sack(g, x, y, z, ry = 0) { const m = add(g, sphGeo(0.05), DM.sack, x, y + 0.035, z); m.scale.set(1.2, 0.75, 0.85); m.rotation.y = ry; return m; }
+// 木桶（铁箍）
+function barrel(g, x, z, s = 1) {
+  add(g, latheGeo('barrel', [[0.0, 0], [0.04, 0], [0.047, 0.05], [0.04, 0.1], [0.0, 0.1]], 12), M.wood, x, 0, z).scale.setScalar(s);
+  for (const y of [0.02, 0.078]) cyl(g, 0.045 * s, 0.045 * s, 0.006, 12, M.iron, x, y * s, z);
+}
+// 梯子靠墙
+function ladder(g, x, z, h, ry = 0) {
+  const s = new THREE.Group();
+  for (const e of [-0.03, 0.03]) box(s, 0.008, h, 0.008, M.wood, e, 0, 0);
+  for (let k = 1; k < h / 0.05; k++) box(s, 0.06, 0.006, 0.006, M.wood, 0, k * 0.05, 0);
+  s.rotation.x = -0.25; s.position.set(x, 0, z); const p = new THREE.Group(); p.add(s); p.rotation.y = ry; p.position.set(0, 0, 0); g.add(p);
+}
+// 簸箕、竹匾
+function sieve(g, x, z, r = 0.06, y = 0) { add(g, latheGeo('sieve', [[0.0, 0], [r, 0.004], [r + 0.004, 0.018], [r - 0.004, 0.018], [0.0, 0.006]], 14), M.straw, x, y, z); }
+// 木箱
+function crate(g, x, y, z, s = 0.07, ry = 0) {
+  const c = new THREE.Group();
+  box(c, s, s * 0.8, s, M.wood, 0, 0, 0);
+  for (const e of [-1, 1]) box(c, s + 0.004, 0.008, 0.008, DM.log, 0, s * 0.4, e * s / 2);
+  c.position.set(x, y, z); c.rotation.y = ry; g.add(c); return c;
+}
+
 function makeLot() {
   const g = new THREE.Group();
   box(g, 0.8, 0.012, 0.8, M.dirt, 0, 0, 0);
@@ -428,10 +545,22 @@ function makeManorLot() {
 function makeHut() {
   const g = new THREE.Group();
   box(g, 0.54, 0.3, 0.42, M.earth, 0, 0, -0.04);
+  box(g, 0.57, 0.045, 0.45, M.plinth, 0, 0, -0.04);   // 石砌墙基
+  for (const [x, z] of [[-0.27, 0.17], [0.27, 0.17], [-0.27, -0.25], [0.27, -0.25]]) box(g, 0.03, 0.3, 0.03, M.wood, x, 0, z);
+  box(g, 0.56, 0.025, 0.02, M.wood, 0, 0.27, 0.175);
   roof(g, 0.54, 0.42, 0.24, M.thatch, M.earth, 0, 0.3, -0.04, { over: 0.07, thick: 0.06, lift: 0, p: 1.05, ridge: false });
   box(g, 0.1, 0.18, 0.012, M.door, 0.06, 0, 0.17);
+  doorway(g, 0.06, 0, 0.17, 0.1, 0.18, { couplet: false });
+  box(g, 0.08, 0.07, 0.012, M.window, -0.15, 0.13, 0.172); windowFrame(g, -0.15, 0.13, 0.172, 0.08, 0.07);
   box(g, 0.14, 0.06, 0.09, M.wood, -0.3, 0, 0.25);
   cyl(g, 0.045, 0.04, 0.08, 8, M.wood, 0.3, 0, 0.27);
+  woodpile(g, -0.36, -0.08, Math.PI / 2, 3, 4);
+  hoe(g, 0.2, 0.19);
+  add(g, latheGeo('jar', JAR), M.terracotta, 0.38, 0, 0.06);
+  vegPatch(g, 0.36, -0.22, 0.16, 0.2);
+  bambooFence(g, -0.46, -0.02, 0.45); bambooFence(g, 0.16, 0.46, 0.45);
+  bambooFenceZ(g, 0.46, -0.05, 0.45); bambooFenceZ(g, -0.46, 0.05, 0.45);
+  hangString(g, -0.05, 0.26, 0.2, DM.paper, 5);
   animal(g, 'hen', -0.15, 0.32, [-0.38, 0.22, 0.2, 0.44]);
   animal(g, 'chicken', 0.1, 0.36, [-0.3, 0.24, 0.25, 0.44], 'wander', 2);
   return finish(g);
@@ -448,9 +577,17 @@ function makeTileHouse() {
   box(g, 0.13, 0.22, 0.012, M.timber, 0, 0.05, 0.195);
   box(g, 0.1, 0.12, 0.014, M.window, 0, 0.12, 0.196);
   for (const x of [-0.18, 0.18]) { box(g, 0.13, 0.11, 0.012, M.window, x, 0.17, 0.195); box(g, 0.15, 0.015, 0.02, M.timber, x, 0.165, 0.2); }
-  box(g, 0.2, 0.025, 0.08, M.stone, 0, 0, 0.27);
-  cyl(g, 0.06, 0.05, 0.09, 10, M.bronze, 0.33, 0, 0.32);
+  steps(g, 0, 0.25, 0.2, 2);
+  box(g, 0.61, 0.08, 0.45, M.plinth, 0, 0.05, -0.03);   // 砖石裙墙
+  doorway(g, 0, 0.05, 0.195, 0.13, 0.22);
+  for (const x of [-0.18, 0.18]) windowFrame(g, x, 0.17, 0.195, 0.13, 0.11);
+  waterVat(g, 0.33, 0.32, 0.9);
   cyl(g, 0.035, 0.028, 0.05, 8, M.earth, -0.3, 0, 0.3);
+  woodpile(g, 0.4, -0.12, Math.PI / 2, 3, 4);
+  laundry(g, -0.42, 0.05, 0.34, Math.PI / 2);
+  for (const x of [-0.13, 0.13]) pottedPlant(g, x, 0.26, 0.9);
+  hangString(g, 0.27, 0.34, 0.215, DM.paper, 6);
+  hangString(g, -0.27, 0.34, 0.215, M.straw, 5);
   g.add(foliageSprite(0, 0.08, -0.3, 0.08, 0.3));
   animal(g, 'hen', -0.1, 0.36, [-0.25, 0.3, 0.22, 0.45]);
   animal(g, 'hen', 0.15, 0.4, [-0.2, 0.32, 0.22, 0.45], 'wander', 1.5);
@@ -461,7 +598,7 @@ function makeCourtyard() {
   const g = new THREE.Group();
   box(g, 0.94, 0.012, 0.94, M.paving, 0, 0, 0);
   const wallH = 0.2, t = 0.05, e = 0.445;
-  const wall = (w, d, x, z) => { box(g, w, wallH, d, M.plaster, x, 0, z); box(g, w + 0.03, 0.03, d + 0.03, M.tile, x, wallH, z); };
+  const wall = (w, d, x, z) => { box(g, w, wallH, d, M.plaster, x, 0, z); box(g, w + 0.03, 0.03, d + 0.03, M.tile, x, wallH, z); box(g, w + 0.012, 0.05, d + 0.012, M.plinth, x, 0, z); };
   wall(0.94, t, 0, -e); wall(t, 0.94, -e, 0); wall(t, 0.94, e, 0);
   wall(0.36, t, -0.29, e); wall(0.36, t, 0.29, e);
   for (const x of [-0.11, 0.11]) box(g, 0.035, 0.26, 0.035, M.timber, x, 0, e);
@@ -475,6 +612,13 @@ function makeCourtyard() {
   for (const x of [-0.055, 0.055]) box(g, 0.1, 0.22, 0.012, M.window, x, 0.05, -0.095);
   for (const x of [-0.22, 0.22]) box(g, 0.14, 0.12, 0.012, M.window, x, 0.14, -0.095);
   lanternPair(g, -0.09, 0.09, 0.17, e + 0.04);
+  gateDress(g, e);
+  doorway(g, 0, 0.05, -0.09, 0.2, 0.22, { couplet: true });
+  for (const x of [-0.22, 0.22]) { windowFrame(g, x, 0.14, -0.095, 0.14, 0.12); box(g, 0.16, 0.08, 0.02, M.plinth, x, 0.05, -0.09); }
+  waterVat(g, 0.1, 0.06, 1.1);
+  stoneTable(g, -0.06, 0.28);
+  for (const x of [-0.3, 0.12]) pottedPlant(g, x, -0.04, 1);
+  woodpile(g, 0.38, -0.33, 0, 2, 4);
   // 厢房
   box(g, 0.22, 0.24, 0.34, M.plaster, 0.28, 0.0, 0.15);
   roof(g, 0.34, 0.22, 0.13, M.tile, M.plaster, 0.28, 0.24, 0.15, { over: 0.06, lift: 0.02, corner: 0.04, flare: 0.02, sheng: 0.015, ry: Math.PI / 2, ornScale: 0.7 });
@@ -589,6 +733,14 @@ function makeGranary() {
   lay(g, 'milk', 'milk', 4, 0.62, 0.08, 0.45, 2, 0.08, 0.08);
   lay(g, 'egg', 'egg', 3, -0.85, 0.08, 0.62, 3, 0.1, 0);
   spot(g, -0.15, 0.62, Math.PI, 'carry'); spot(g, 0.25, 0.05, 0.3, 'work');
+  // 门前：麻袋垛、木桶、梯子、杆秤、竹匾
+  for (const [x, y, z, r] of [[0.38, 0.08, 0.1, 0.2], [0.5, 0.08, 0.1, -0.1], [0.62, 0.08, 0.08, 0.3], [0.44, 0.14, 0.09, 0.1], [0.56, 0.14, 0.1, -0.2], [0.5, 0.2, 0.1, 0]]) sack(g, x, y, z, r);
+  for (const [x, z] of [[-0.72, -0.3], [-0.78, -0.18], [-0.68, -0.44]]) { const s = new THREE.Group(); barrel(s, 0, 0); s.position.set(x, 0.08, z); g.add(s); }
+  ladder(g, 0.6, -0.3, 0.42, Math.PI / 2);
+  for (const x of [0.06, 0.12]) box(g, 0.012, 0.22, 0.012, M.wood, x, 0.08, 0.2);
+  const beam = box(g, 0.2, 0.008, 0.008, M.wood, 0.09, 0.29, 0.2); beam.rotation.z = 0.08;
+  sieve(g, -0.62, 0.84, 0.07, 0.08); sieve(g, -0.48, 0.86, 0.06, 0.08);
+  crate(g, 0.8, 0.08, -0.6, 0.08, 0.3); crate(g, 0.78, 0.144, -0.6, 0.07, 0.1);
   animal(g, 'hen', 0.3, 0.7, [0.05, 0.6, 0.6, 0.85]);
   animal(g, 'dog', -0.45, 0.15, [-0.7, 0.05, -0.25, 0.3]);   // 看粮仓的狗
   animal(g, 'chicken', 0.45, 0.75, [0.05, 0.6, 0.6, 0.85], 'wander', 2.4);
@@ -626,6 +778,21 @@ function makeMarket() {
     const r = s.rotation.y, lx = 0, lz = -0.12;
     spot(g, x + lx * Math.cos(r) + lz * Math.sin(r), z - lx * Math.sin(r) + lz * Math.cos(r), r, 'work');
   });
+  // 摊位之间：货箱、竹筐、酒坛、手推车
+  for (const [x, z, r] of [[0, 0.8, 0], [0, -0.8, 0.4], [0.8, 0, 0.2], [-0.8, 0, -0.3]]) {
+    crate(g, x - 0.05, 0.015, z, 0.08, r); crate(g, x + 0.05, 0.015, z + 0.02, 0.07, r + 0.3); crate(g, x - 0.04, 0.079, z, 0.065, r + 0.1);
+    sieve(g, x + 0.12, z - 0.06, 0.05, 0.015);
+    add(g, latheGeo('jar', JAR), M.terracotta, x + 0.13, 0.015, z + 0.07).scale.setScalar(0.8);
+  }
+  for (const [x, z] of [[-0.82, 0.82], [0.82, -0.82]]) { barrel(g, x, z, 1.1); barrel(g, x + 0.09, z + 0.02, 1.0); }
+  {
+    const c = new THREE.Group();
+    box(c, 0.16, 0.03, 0.24, M.wood, 0, 0.06, 0); box(c, 0.16, 0.05, 0.012, M.wood, 0, 0.08, 0.12); box(c, 0.012, 0.05, 0.24, M.wood, 0.08, 0.08, 0); box(c, 0.012, 0.05, 0.24, M.wood, -0.08, 0.08, 0);
+    const wh = add(c, cylGeo(0.06, 0.06, 0.02, 12), M.wood, 0, 0.06, 0.04); wh.rotation.z = Math.PI / 2; wh.position.set(0, 0.06, 0.04);
+    for (const e of [-0.06, 0.06]) box(c, 0.01, 0.01, 0.22, M.wood, e, 0.07, -0.2);
+    for (let k = 0; k < 3; k++) sack(c, -0.04 + k * 0.04, 0.08, 0.0 + (k % 2) * 0.05, k);
+    c.position.set(0.8, 0.015, 0.8); c.rotation.y = 0.6; g.add(c);
+  }
   box(g, 0.035, 0.72, 0.035, M.timber, 0, 0, 0);
   box(g, 0.34, 0.025, 0.025, M.timber, 0, 0.64, 0);
   for (const x of [-0.14, 0.14]) {
@@ -701,6 +868,12 @@ function courtyardShell(g, gateLanterns = true) {
   if (gateLanterns) lanternPair(g, -0.09, 0.09, 0.19, e + 0.04);
   box(g, 0.24, 0.02, 0.06, M.stone, 0, 0, e + 0.05);
 }
+// 院门的门墩石、台阶与门联
+function gateDress(g, e) {
+  for (const s of [-1, 1]) { box(g, 0.035, 0.05, 0.06, M.stone, s * 0.085, 0, e + 0.03); box(g, 0.02, 0.2, 0.003, DM.paper, s * 0.11, 0.05, e + 0.02); }
+  box(g, 0.16, 0.02, 0.003, DM.paper, 0, 0.255, e + 0.02);
+  steps(g, 0, e + 0.035, 0.26, 2);
+}
 function twoStoryHall(g, z, w, d, opts = {}) {
   box(g, w + 0.08, 0.05, d + 0.06, M.plinth, 0, 0, z);
   box(g, w, 0.24, d, M.plaster, 0, 0.05, z);
@@ -728,6 +901,12 @@ function makeMansion() {
   }
   cyl(g, 0.014, 0.022, 0.22, 12, M.wood, 0, 0, 0.2);
   g.add(foliageSprite(0, 0.15, 0, 0.3, 0.2));
+  gateDress(g, 0.445);
+  doorway(g, 0, 0.05, -0.22 + 0.17 + 0.012, 0.14, 0.2);
+  for (const x of [-0.22, 0.22]) waterVat(g, x, 0.02, 0.95);
+  stoneTable(g, -0.12, 0.3);
+  for (const x of [-0.08, 0.1]) pottedPlant(g, x, 0.03, 1.1);
+  for (const sx of [-1, 1]) { pottedPlant(g, sx * 0.39, 0.38, 0.9); hangString(g, sx * 0.19, 0.2, 0.31, DM.paper, 4); }
   animal(g, 'dog', 0.08, 0.32, [-0.12, 0.05, 0.15, 0.36]);
   return finish(g);
 }

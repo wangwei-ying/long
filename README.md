@@ -8,6 +8,7 @@
 npm install          # 只为打包工具 esbuild；运行游戏本身不需要
 npm run dev          # 本地起服务：http://localhost:5173
 npm run build        # 打成单文件 dist/index.html（three.js 走 CDN）
+node tools/build.mjs --multi   # 打成多文件 dist/web/（index.html + assets/，精绘大贴图版用这个）
 ```
 
 ES 模块不能从 `file://` 加载，所以要用本地服务打开。
@@ -91,7 +92,7 @@ ES 模块不能从 `file://` 加载，所以要用本地服务打开。
 | `src/tutorial.js` | 新手引导教程 |
 | `src/minimap.js` | 小地图 |
 | `src/fsview.js` | 风水预览：放下建筑前算出对周边民居的影响 |
-| `tools/build.mjs` | 打包成单页 |
+| `tools/build.mjs` | 打包成单页，或加 `--multi` 打成多文件 |
 | `tools/autoplay.mjs` | 自动验收：自动玩家从开局玩到结局，打印时间线与结算 |
 | `tools/hazards.mjs` | 灾害与商队专项验收：逐项制造情境检查每个分支 |
 
@@ -126,6 +127,13 @@ node tools/assets/export_assets.mjs          # 程序建模源头 → tools/asse
 python -m pip install bpy==5.1.2             # Blender 的 Python 版（需 Python 3.13），装一次
 python tools/assets/bake_assets.py           # Blender 无界面烘焙 → assets/models/*.glb（全部约 20 分钟，可只给模型名）
 node tools/assets/compress.mjs               # gltfpack 压缩几何
+```
+
+精绘街区（民居四级、集市、粮仓）用 `JS_HQ=1` 烘焙：倒角、2048 图集、另烘粗糙度，材质叠真实贴图。贴图是用生图 API 生成的中式写实材质（白灰墙、青砖、朱漆木、旧木板、青石板、夯土、茅草、小青瓦），做成无缝平铺，再由色图推算高度图和粗糙度图，成品在 `tools/assets/tex/cn_*.jpg`：
+
+```bash
+OPENAI_IMAGE_KEY=... python3 tools/assets/gen_textures.py            # 生成全部（已有的跳过；--force 重生；可只给名字）
+JS_HQ=1 python tools/assets/bake_assets.py house1 house2 house3 house4 market granary
 ```
 
 - `tools/assets/source.js`、`roofs.js`、`tree_source.js`：程序建模源头，只在导出时运行，不打进游戏
