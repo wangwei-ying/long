@@ -285,7 +285,6 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
 .tool kbd { position: absolute; top: -3px; right: 2px; width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center; font: 10px/1 var(--font-body);
   color: var(--gold-hi); background: #151c28; box-shadow: 0 0 0 1px var(--gold-line); }
 .tool.direct kbd { top: -5px; right: -5px; }
-  clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 10px 100%, 0 50%); }
 
 /* 小地图：圆形，金圈，朱砂北点；图层按钮沿左上一圈排开 */
 #mapdock { position: absolute; z-index: 2; right: max(30px, env(safe-area-inset-right, 0px)); bottom: calc(env(safe-area-inset-bottom, 0px) + 30px); width: 168px; height: 168px; }
@@ -397,10 +396,20 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
 .htable th { color: var(--muted); font-weight: 400; text-align: left; border-bottom: 1px solid var(--line); padding: 3px 4px; }
 .htable td { padding: 3px 4px; border-bottom: 1px dotted var(--line); font-variant-numeric: tabular-nums; }
 
+/* 矮屏（笔记本、浏览器不全屏）：右侧按钮列去掉文字、缩小，小地图整体缩小，免得互相压住 */
+@media (max-height: 780px) {
+  #dock { gap: 6px; } .dk span { display: none; } .dk .md { width: 34px; height: 34px; } .dk .md svg.i { width: 18px; height: 18px; }
+  #mapdock { transform: scale(.78); transform-origin: 100% 100%; }
+}
+@media (max-height: 560px) {
+  #goals .goal-hint { display: none; }
+  #goals { padding: 10px 14px 8px; }
+}
 @media (max-width: 1360px) { .stat small { display: none; } .stat { padding: 6px 9px; } .brand h1 { display: none; } }
 @media (max-width: 1100px) {
   #minimap { display: none; }
-  #mapdock { width: 40px; height: auto; display: flex; flex-direction: column; gap: 8px; right: auto; bottom: auto; left: max(22px, env(safe-area-inset-left, 0px)); top: calc(var(--top-h, 70px) + 250px); }
+  #mapdock { width: 40px; height: auto; display: flex; flex-direction: column; gap: 8px; bottom: auto; left: auto; transform: none;
+    right: calc(max(12px, env(safe-area-inset-right, 0px)) + 52px); top: calc(var(--top-h, 70px) + 14px); }   /* 没有小地图时，图层按钮排在右侧按钮列旁边 */
   #mapdock .ring, #mapdock .ring:hover { position: static; margin: 0; transform: none; }
 }
 @media (max-width: 960px) { #top { grid-template-columns: auto 1fr; } .ribbon { grid-column: 1 / -1; grid-row: 2; } .brand { grid-row: 1; } .hud-date { grid-row: 1; grid-column: 2; } }
@@ -408,7 +417,7 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
   #goals { display: none; }
   .emblem { width: 36px; height: 36px; font-size: 20px; }
   .ribbon { flex-wrap: wrap; justify-content: center; padding: 0 16px; }
-  #mapdock { top: calc(var(--top-h, 70px) + 14px); left: max(12px, env(safe-area-inset-left, 0px)); gap: 6px; }
+  #mapdock { top: calc(var(--top-h, 70px) + 14px); left: max(12px, env(safe-area-inset-left, 0px)); right: auto; gap: 6px; }
   #dock { gap: 6px; } .dk span { display: none; } .dk .md, #mapdock .ring { width: 32px; height: 32px; }
   .dk .md svg.i { width: 17px; height: 17px; }
   #tut { left: max(20px, env(safe-area-inset-left, 0px)); right: max(20px, env(safe-area-inset-right, 0px)); width: auto; top: auto !important; bottom: calc(env(safe-area-inset-bottom, 0px) + 112px); }
