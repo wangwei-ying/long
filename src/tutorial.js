@@ -126,15 +126,14 @@ export class Tutorial {
   next() { const st = this.steps[this.i]; if (st.final) this.stop(); else this.go(1); }
 }
 
-// 顾问：按城里发生的事适时进言（每条只说一次，记在本浏览器里）。新手教程进行时不打扰
-const TIPS_KEY = 'jiangshan-tips';
+// 顾问：按城里发生的事适时进言（每条只说一次，同步到云端设置）。新手教程进行时不打扰
 export class Advisor {
   constructor(game) {
     this.game = game;
     this.cur = null;
     this.quietUntil = performance.now() + 25000;
-    try { this.seen = new Set(JSON.parse(localStorage.getItem(TIPS_KEY) || '[]')); } catch { this.seen = new Set(); }
-    try { this.muted = localStorage.getItem(TIPS_KEY + '-mute') === '1'; } catch { this.muted = false; }
+    this.seen = new Set();
+    this.muted = false;
     const S = () => game.sim, all = () => [...game.world.buildings.values()], of = t => all().filter(b => b.type === t);
     const first = (pred) => all().find(pred);
     this.tips = [
@@ -179,11 +178,20 @@ export class Advisor {
     ];
     const $ = id => document.getElementById(id);
     $('adv-ok').addEventListener('click', () => this.hide());
-    $('adv-mute').addEventListener('click', () => { this.muted = true; try { localStorage.setItem(TIPS_KEY + '-mute', '1'); } catch {} this.hide(); });
+    $('adv-mute').addEventListener('click', () => {
+      this.muted = true;
+      this.game.updatePref({ advisorMuted: true });
+      this.hide();
+    });
     $('adv-look').addEventListener('click', () => {
       const b = this.cur?.look?.();
       if (b) { const N = game.world.N; game.rig.goal.set(b.i + b.size / 2 - N / 2, 0, b.j + b.size / 2 - N / 2); game.ui.showInfo(b); }
     });
+  }
+  applyPrefs(prefs) {
+    this.seen = new Set(Array.isArray(prefs?.seenTips) ? prefs.seenTips : []);
+    this.muted = Boolean(prefs?.advisorMuted);
+    if (this.muted) document.getElementById('advisor').hidden = true;
   }
   hide() { document.getElementById('advisor').hidden = true; this.cur = null; this.quietUntil = performance.now() + 40000; }
   // 由界面定时调用
@@ -196,7 +204,7 @@ export class Advisor {
       let hit = false; try { hit = !!t.when(s); } catch { hit = false; }
       if (!hit) continue;
       this.seen.add(t.id);
-      try { localStorage.setItem(TIPS_KEY, JSON.stringify([...this.seen])); } catch {}
+      this.game.updatePref({ seenTips: [...this.seen] });
       this.cur = t;
       document.getElementById('adv-title').textContent = t.title;
       document.getElementById('adv-text').textContent = t.text;

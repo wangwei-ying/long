@@ -5,10 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>江山筑城</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Ma+Shan+Zheng&family=ZCOOL+XiaoWei&family=Noto+Serif+SC:wght@400;600;700&display=swap" media="print" onload="this.media='all'">
-<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Ma+Shan+Zheng&family=ZCOOL+XiaoWei&family=Noto+Serif+SC:wght@400;600;700&display=swap"></noscript>
+<script src="https://game.virtualoverapp.com/api/developer/game-sdk/v2/sdk.iife.js"></script>
 <style>
 /* 界面：宋式配色。HUD 是黛蓝漆底、浅金细线、象牙白字；面板是米白宣纸、靛黑墨字，四角回纹，外裱黛蓝绫边；朱砂只用于印章、选中点和警示。
    形状只用圆形徽章、尖头签条和细线，不用方块按钮。单一主题，不随系统明暗切换 */
@@ -299,7 +296,7 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
 #minimap .mm-n::before { content: ""; position: absolute; inset: 2px; background: var(--cinnabar); transform: rotate(45deg); box-shadow: 0 0 0 1px #f0dcb0, 0 2px 4px rgba(0, 0, 0, .5); z-index: -1; }
 
 /* 消息 */
-#toasts { position: absolute; left: max(22px, env(safe-area-inset-left, 0px)); bottom: calc(env(safe-area-inset-bottom, 0px) + 30px); display: flex; flex-direction: column; gap: 6px; pointer-events: none; max-width: min(330px, calc(100% - 32px)); }
+#toasts { position: absolute; z-index: 30; left: max(22px, env(safe-area-inset-left, 0px)); bottom: calc(env(safe-area-inset-bottom, 0px) + 30px); display: flex; flex-direction: column; gap: 6px; pointer-events: none; max-width: min(330px, calc(100% - 32px)); }
 .toast { position: relative; padding: 7px 14px 7px 26px; color: var(--ivory); font-size: 13px; background: rgba(19, 26, 37, .9); box-shadow: inset 0 1px 0 var(--gold-faint), inset 0 -1px 0 var(--gold-faint), 0 4px 10px rgba(0, 0, 0, .35);
   clip-path: polygon(0 0, calc(100% - 9px) 0, 100% 50%, calc(100% - 9px) 100%, 0 100%); animation: tin .25s ease-out; transition: opacity .5s, transform .5s; }
 .toast::before { content: ""; position: absolute; left: 10px; top: 50%; width: 6px; height: 6px; margin-top: -3px; transform: rotate(45deg); background: var(--ivory-dim); }
@@ -339,7 +336,25 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
 .esc-grid .secondary:disabled { opacity: .45; cursor: default; filter: grayscale(.6); }
 .esc-danger { margin-top: 18px !important; background: linear-gradient(180deg, #6b3a2e, #43221a) !important; }
 .esc-danger.confirm { background: linear-gradient(180deg, #bd472f, #8e281b) !important; color: #f8ead0 !important; }
-.load-msg { margin: 14px 0 0; text-align: center; color: var(--indigo); font-size: 13px; min-height: 1em; }
+.saves-card { width: min(460px, 100%); }
+.saves-msg { margin: 0 0 10px; font-size: 12.5px; color: var(--jade); min-height: 1.2em; }
+.saves-msg.warn { color: var(--warn); }
+.save-slot { padding: 11px 12px; border: 1px solid var(--line); background: rgba(255, 252, 245, .6); margin-bottom: 9px; }
+.save-slot-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 4px; }
+.save-slot-name { font: 16px/1.2 var(--font-plaque); letter-spacing: .08em; color: var(--indigo); }
+.save-slot-time { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.save-slot-meta { font-size: 12.5px; color: var(--muted); margin: 0 0 8px; line-height: 1.45; }
+.save-slot-acts { display: flex; gap: 6px; flex-wrap: wrap; }
+.save-slot-acts .mini:disabled { opacity: .45; cursor: default; }
+.save-slot-acts .mini.del { color: var(--warn); }
+#splash { position: fixed; inset: 0; z-index: 9999; background: #000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; transition: opacity .35s ease; }
+#splash.done { opacity: 0; pointer-events: none; }
+#splash .sp-title { font: 32px/1.1 var(--font-plaque); letter-spacing: .28em; color: var(--gold-hi); margin: 0 0 6px; padding-left: .28em; }
+#splash .sp-track { width: min(280px, 72vw); height: 4px; background: rgba(255, 255, 255, .14); overflow: hidden; }
+#splash .sp-bar { width: 0%; height: 100%; background: linear-gradient(90deg, var(--gold), var(--gold-hi)); transition: width .12s linear; }
+#splash .sp-pct { font: 12px/1 var(--font-body); letter-spacing: .12em; color: rgba(239, 230, 210, .62); font-variant-numeric: tabular-nums; margin: 0; min-height: 1em; }
+#splash .sp-retry { margin-top: 4px; padding: 6px 20px; border: 1px solid var(--gold-line); background: transparent; color: var(--gold-hi); font: 13px/1.2 var(--font-body); cursor: pointer; }
+#splash .sp-retry:hover { background: rgba(201, 176, 122, .16); }
 .primary, .secondary { display: block; width: 100%; border: 0; cursor: pointer; clip-path: polygon(14px 0, calc(100% - 14px) 0, 100% 50%, calc(100% - 14px) 100%, 14px 100%, 0 50%); transition: filter .15s; }
 .primary { margin-top: 20px; padding: 11px; background: linear-gradient(180deg, #bd472f, #8e281b); color: #f8ead0; font: 20px/1.2 var(--font-plaque); letter-spacing: .3em; }
 .secondary { margin-top: 8px; padding: 9px; background: linear-gradient(180deg, #2f3e58, #1d2739); color: var(--gold-hi); font: 14px/1.3 var(--font-body); letter-spacing: .04em; }
@@ -557,6 +572,12 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
   <div id="ctip" hidden></div>
   <div id="tip" hidden></div>
 
+  <div id="splash" aria-label="加载中">
+    <h1 class="sp-title">江山筑城</h1>
+    <div class="sp-track"><div id="sp-bar" class="sp-bar"></div></div>
+    <p id="sp-pct" class="sp-pct">0%</p>
+  </div>
+
   <div id="intro" class="modal">
     <div class="card">
       <div class="head"><div class="seal">筑</div><div><h2>江山筑城</h2><p class="tag">背山面水，择地而居</p></div></div>
@@ -582,7 +603,6 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
         <kbd>1–9 · Esc · 空格</kbd><span>选工具 · 取消 / 菜单 · 暂停</span>
         <kbd>触屏</kbd><span>单指建造或平移，双指缩放平移</span>
       </div>
-      <p id="load-msg" class="load-msg">正在加载模型…</p>
       <button class="primary" id="intro-start">开 始 营 城</button>
       <button class="secondary" id="intro-new" hidden>另起新城（清除存档）</button>
       <button class="secondary tut-cta" id="intro-tut">新手教程（一步步带你建城，约 10 分钟）</button>
@@ -597,7 +617,7 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
       <button class="primary" id="esc-resume">继 续 营 城</button>
       <div class="esc-grid">
         <button class="secondary" id="esc-save">存档</button>
-        <button class="secondary" id="esc-load">读取存档</button>
+        <button class="secondary" id="esc-load">加载存档</button>
         <button class="secondary" id="esc-help">营城手册</button>
         <button class="secondary" id="esc-ledger">账簿</button>
         <button class="secondary" id="esc-tut">新手教程</button>
@@ -620,6 +640,15 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
         <kbd>WASD · Q/E · R/F · G</kbd><span>平移 · 旋转 · 俯仰 · 产业流向</span>
       </div>
       <button class="secondary esc-danger" id="esc-new">另起新城（清除存档）</button>
+    </div>
+  </div>
+
+  <div id="saves" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="saves-title">
+    <div class="card saves-card">
+      <div class="head"><div class="seal">档</div><div><h2 id="saves-title">存档列表</h2><p class="tag" id="saves-sub">云端存档</p></div></div>
+      <p class="saves-msg" id="saves-msg"></p>
+      <div id="saves-list"></div>
+      <button class="primary" id="saves-close">返 回</button>
     </div>
   </div>
 
@@ -728,7 +757,7 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
       </section>
       <section id="h-level" class="hsec" hidden>
         <p>五个阶段：营城之志 → 兴业之志 → 繁华之志 → 鼎盛之志 → 千秋之志，须在第十四年腊月前全部完成。国库亏空超过 1000 文连续 4 个月会被革职。</p>
-        <p>每月自动存档到本浏览器，右侧「存档」可手动存。换电脑、清除浏览器数据会丢失存档。</p>
+        <p>关键节点与每月初会自动同步云存档，右侧「存档」可手动存。登录平台账号可跨设备继续经营。</p>
       </section>
       <button class="primary" id="help-close">知 道 了</button>
     </div>

@@ -56,9 +56,9 @@ export class UI {
       setTimeout(() => el.classList.remove('flash'), 900);
     });
     $('#won-close').addEventListener('click', () => { $('#won').hidden = true; });
-    $('#won-restart').addEventListener('click', () => { this.game.newCity(); $('#won').hidden = true; });
+    $('#won-restart').addEventListener('click', async () => { await this.game.newCity(); $('#won').hidden = true; });
     $('#intro-ai').addEventListener('click', () => { $('#intro').hidden = true; this.game.startAutoplay(); });
-    $('#intro-tut').addEventListener('click', () => { $('#intro').hidden = true; this.game.startTutorial(); });
+    $('#intro-tut').addEventListener('click', () => { $('#intro').hidden = true; void this.game.startTutorial(); });
     $('#tut-prev').addEventListener('click', () => this.game.tutorial.go(-1));
     $('#tut-next').addEventListener('click', () => this.game.tutorial.next());
     $('#tut-skip').addEventListener('click', () => this.game.tutorial.stop());
@@ -69,7 +69,7 @@ export class UI {
     $('#trade-close').addEventListener('click', () => this.showSide(null));
     $('#flow-close').addEventListener('click', () => this.game.setFlow(false));
     $('#intro-start').addEventListener('click', () => { $('#intro').hidden = true; });
-    $('#intro-new').addEventListener('click', () => { this.game.newCity(); $('#intro').hidden = true; });
+    $('#intro-new').addEventListener('click', async () => { await this.game.newCity(); $('#intro').hidden = true; });
     $('#info-close').addEventListener('click', () => this.showInfo(null));
     $('#info-ctl').addEventListener('pointerdown', e => {
       const btn = e.target.closest('[data-act]');
@@ -212,20 +212,19 @@ export class UI {
     $('#ov-flow').addEventListener('click', () => this.game.setFlow(!this.game.flowOn));
     $('#opt-trade').addEventListener('click', () => this.showSide($('#trade').hidden ? 'trade' : null));
     $('#opt-day').addEventListener('click', () => { const r = this.game.renderer; r.dayCycle = !r.dayCycle; if (!r.dayCycle) r.dayTime = 0.36; this.syncToggles(); });
-    $('#opt-paint').addEventListener('click', () => { const r = this.game.renderer; r.style = { anno: 'oil', oil: 'ink', ink: 'plain', plain: 'anno' }[r.style]; try { localStorage.setItem('jiangshan-style', r.style); } catch {} this.toast(`画风：${PAINT[r.style][1]}`, 'info'); this.syncToggles(); });
+    $('#opt-paint').addEventListener('click', () => { const r = this.game.renderer; r.style = { anno: 'oil', oil: 'ink', ink: 'plain', plain: 'anno' }[r.style]; this.game.updatePref({ style: r.style }); this.toast(`画风：${PAINT[r.style][1]}`, 'info'); this.syncToggles(); });
     $('#opt-quality').addEventListener('click', () => {
       const r = this.game.renderer, q = { auto: 'high', high: 'mid', mid: 'low', low: 'auto' }[r.quality];
       r.setQuality(q);
-      try { localStorage.setItem('jiangshan-quality', q); } catch {}
+      this.game.updatePref({ quality: q });
       this.toast(`画质：${QUALITY[q][1]}`, 'info');
       this.syncToggles();
     });
-    try { const q = localStorage.getItem('jiangshan-quality'); if (QUALITY[q]) this.game.renderer.setQuality(q); } catch {}
     $('#opt-view').addEventListener('click', () => { $('#viewpop').hidden = !$('#viewpop').hidden; this.syncToggles(); });
     document.addEventListener('pointerdown', e => { if (!e.target.closest('#dk-view') && !$('#viewpop').hidden) { $('#viewpop').hidden = true; this.syncToggles(); } });
     $('#opt-ink').addEventListener('click', () => { const r = this.game.renderer; r.ink = !r.ink; this.syncToggles(); });
     $('#opt-help').addEventListener('click', () => this.openHelp());
-    $('#opt-save').addEventListener('click', () => this.game.save(false));
+    $('#opt-save').addEventListener('click', () => { void this.openSaves(false); });
     $('#opt-ledger').addEventListener('click', () => this.showLedger($('#ledger').hidden));
     this.bindEscMenu();
     $('#ledger-close').addEventListener('click', () => this.showLedger(false));
@@ -303,16 +302,25 @@ export class UI {
     $('#opt-menu').addEventListener('click', () => this.openMenu(true));
     $('#esc-resume').addEventListener('click', () => this.openMenu(false));
     $('#esc').addEventListener('pointerdown', e => { if (e.target.id === 'esc') this.openMenu(false); });
-    $('#esc-save').addEventListener('click', () => { g.save(false); this.syncMenu(); });
-    $('#esc-load').addEventListener('click', () => {
-      const d = g.readSave();
-      if (!d) { this.toast('还没有存档', 'warn'); return; }
-      g.stopAutoplay?.(true); g.tutorial?.stop?.();
-      g.applyState(d); g.setTool('select');
-      this.menuSpeed = 0;
-      this.toast('已读取存档：' + this.sim.dateText(), 'good');
-      this.syncMenu();
+    $('#esc-save').addEventListener('click', async () => {
+      const btn = $('#esc-save');
+      if (btn.disabled) return;
+      btn.disabled = true;
+      btn.textContent = '保存中…';
+      try {
+        await g.save(false);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '存档';
+        this.syncMenu();
+      }
     });
+    $('#esc-load').addEventListener('click', () => {
+      void this.openSaves(true);
+    });
+    // 存档列表弹窗事件
+    $('#saves-close').addEventListener('click', () => this.closeSaves());
+    $('#saves').addEventListener('pointerdown', e => { if (e.target.id === 'saves') this.closeSaves(); });
     // 手册从菜单打开：关掉手册回到菜单
     $('#esc-help').addEventListener('click', () => { $('#esc').hidden = true; this.helpFromMenu = true; this.openHelp(); });
     $('#esc-ledger').addEventListener('click', () => { this.openMenu(false); this.showLedger(true); });
@@ -323,14 +331,13 @@ export class UI {
     });
     $('#esc-advisor').addEventListener('click', () => {
       g.advisor.muted = !g.advisor.muted;
-      try { localStorage.setItem('jiangshan-advisor', g.advisor.muted ? 'off' : 'on'); } catch {}
+      g.updatePref({ advisorMuted: g.advisor.muted });
       if (g.advisor.muted) $('#advisor').hidden = true;
       this.syncMenu();
     });
-    try { if (localStorage.getItem('jiangshan-advisor') === 'off') g.advisor.muted = true; } catch {}
     document.querySelectorAll('#esc [data-opt]').forEach(b => b.addEventListener('click', () => { $('#' + b.dataset.opt).click(); this.syncMenu(); }));
     const nb = $('#esc-new');
-    nb.addEventListener('click', () => {
+    nb.addEventListener('click', async () => {
       if (!nb.classList.contains('confirm')) {
         nb.classList.add('confirm'); nb.textContent = '再点一次确认：清除存档，另起新城';
         clearTimeout(this.newTimer);
@@ -339,16 +346,16 @@ export class UI {
       }
       clearTimeout(this.newTimer); nb.classList.remove('confirm'); nb.textContent = '另起新城（清除存档）';
       g.stopAutoplay?.(true); g.tutorial?.stop?.();
-      g.newCity(); g.setTool('select');
+      await g.newCity(); g.setTool('select');
       this.menuSpeed = 1;
       this.openMenu(false);
       this.toast('另起新城', 'good');
     });
   }
-  get menuOpen() { return !$('#esc').hidden; }
+  get menuOpen() { return !$('#esc').hidden || !$('#saves').hidden; }
   // 打开时暂停，关上时恢复原来的速度（keepPaused：转去手册、账簿等，先保持暂停）
   openMenu(on, keepPaused) {
-    if (on === this.menuOpen) return;
+    if (on === !$('#esc').hidden) return;
     const g = this.game;
     if (on) {
       this.menuSpeed = this.sim.speed;
@@ -369,8 +376,10 @@ export class UI {
   syncMenu() {
     const g = this.game, r = g.renderer, meta = g.saveMeta();
     $('#esc-tag').textContent = `${this.sim.dateText()} · ${this.sim.seasonName} · 已暂停`;
-    $('#esc-save-note').textContent = meta ? `上次存档：${meta.date}（${meta.when}）· 每月初也会自动存档` : '还没有存档 · 每月初会自动存档';
-    $('#esc-load').disabled = !meta;
+    $('#esc-save-note').textContent = meta
+      ? `上次云存档：${meta.date}${meta.when ? `（${meta.when}）` : ''} · 关键节点自动同步`
+      : '还没有云存档 · 可点「存档」保存，或点「加载存档」管理槽位';
+    $('#esc-load').disabled = false;
     $('#esc-ai').textContent = g.bot ? '接手经营（停止 AI）' : 'AI 自动经营';
     $('#esc-paint').textContent = PAINT[r.style][1];
     $('#esc-day').textContent = r.dayCycle ? '开' : '关（定在白天）';
@@ -378,10 +387,146 @@ export class UI {
     $('#esc-quality').textContent = `${QUALITY[r.quality][1]} · ${r.fps} 帧`;
     $('#esc-adv').textContent = g.advisor.muted ? '关' : '开';
   }
+  // 存档列表弹窗（多存档槽）
+  async openSaves(fromMenu = false) {
+    const g = this.game;
+    this.savesFromMenu = fromMenu;
+    if (fromMenu) {
+      $('#esc').hidden = true;
+    } else {
+      this.savesPrevSpeed = this.sim.speed;
+      g.setSpeed(0);
+      g.setTool('select'); this.openCat(null);
+      $('#viewpop').hidden = true;
+    }
+    $('#saves').hidden = false;
+    this.setSavesMsg('正在读取云存档列表…', false);
+    await this.refreshSaves();
+  }
+  closeSaves() {
+    $('#saves').hidden = true;
+    if (this.savesFromMenu) {
+      this.savesFromMenu = false;
+      $('#esc').hidden = false;
+      this.syncMenu();
+    } else {
+      this.game.setSpeed(this.savesPrevSpeed ?? 1);
+      $('#gl').focus?.({ preventScroll: true });
+    }
+    this.syncToggles();
+  }
+  setSavesMsg(text, warn = false) {
+    const el = $('#saves-msg');
+    el.textContent = text || '';
+    el.classList.toggle('warn', Boolean(warn));
+  }
+  async refreshSaves() {
+    const g = this.game;
+    const listEl = $('#saves-list');
+    const subEl = $('#saves-sub');
+    const res = await g.listCloudSaves();
+    listEl.innerHTML = '';
+    if (!res.ok) {
+      subEl.textContent = '云存档未就绪';
+      this.setSavesMsg(res.message || '当前无法访问云存档', true);
+      const empty = document.createElement('p');
+      empty.className = 'save-slot-meta';
+      empty.textContent = '请确认已在星匣平台登录并授权云存档后重新打开本面板。';
+      listEl.append(empty);
+      return;
+    }
+    subEl.textContent = `当前城池：${this.sim.dateText()} · 人口 ${this.sim.population}`;
+    if ($('#saves-msg').textContent === '正在读取云存档列表…') this.setSavesMsg('');
+
+    const fmtTime = ts => {
+      if (!ts) return '';
+      const d = new Date(ts), p = n => String(n).padStart(2, '0');
+      return `${d.getMonth() + 1}月${d.getDate()}日 ${p(d.getHours())}:${p(d.getMinutes())}`;
+    };
+
+    for (const slot of res.slots) {
+      const card = document.createElement('div');
+      card.className = 'save-slot';
+
+      const head = document.createElement('div');
+      head.className = 'save-slot-head';
+      const name = document.createElement('span');
+      name.className = 'save-slot-name';
+      name.textContent = slot.name;
+      const time = document.createElement('span');
+      time.className = 'save-slot-time';
+      time.textContent = slot.exists ? (fmtTime(slot.updateTime) || `v${slot.version}`) : '空槽位';
+      head.append(name, time);
+
+      const meta = document.createElement('p');
+      meta.className = 'save-slot-meta';
+      if (slot.exists) {
+        const parts = [slot.saveMeta?.label, slot.saveMeta?.progress].filter(Boolean);
+        meta.textContent = parts.length ? parts.join(' · ') : `已存档（v${slot.version}）`;
+      } else {
+        meta.textContent = slot.auto ? '关键节点会自动同步到此槽位' : '点击「保存」记录当前城池进度';
+      }
+
+      const acts = document.createElement('div');
+      acts.className = 'save-slot-acts';
+
+      const saveBtn = document.createElement('button');
+      saveBtn.className = 'mini';
+      saveBtn.textContent = slot.exists ? '覆盖保存' : '保存';
+      saveBtn.addEventListener('click', async () => {
+        saveBtn.disabled = true;
+        saveBtn.textContent = '保存中…';
+        const r = await g.save(false, slot.key);
+        this.setSavesMsg(r.ok ? `已保存到「${slot.name}」` : (r.message || '保存失败'), !r.ok);
+        await this.refreshSaves();
+      });
+      acts.append(saveBtn);
+
+      if (slot.exists) {
+        const loadBtn = document.createElement('button');
+        loadBtn.className = 'mini';
+        loadBtn.textContent = '加载';
+        loadBtn.addEventListener('click', async () => {
+          loadBtn.disabled = true;
+          loadBtn.textContent = '加载中…';
+          const ok = await g.loadFromCloud(slot.key);
+          if (ok) {
+            this.savesFromMenu = false;
+            this.savesPrevSpeed = 1;
+            this.menuSpeed = 1;
+            $('#saves').hidden = true;
+            $('#esc').hidden = true;
+            this.game.setSpeed(1);
+            this.syncToggles();
+          } else {
+            this.setSavesMsg('加载失败，请稍后重试', true);
+            await this.refreshSaves();
+          }
+        });
+
+        const delBtn = document.createElement('button');
+        delBtn.className = 'mini del';
+        delBtn.textContent = '删除';
+        delBtn.addEventListener('click', async () => {
+          delBtn.disabled = true;
+          delBtn.textContent = '删除中…';
+          const r = await g.deleteCloudSlot(slot.key);
+          this.setSavesMsg(r.ok ? `已删除「${slot.name}」` : (r.message || '删除失败'), !r.ok);
+          await this.refreshSaves();
+        });
+
+        acts.append(loadBtn, delBtn);
+      }
+
+      card.append(head, meta, acts);
+      listEl.append(card);
+    }
+  }
   // Esc：先收起最上层的东西，什么都没开时才打开菜单
   onEscape() {
     const g = this.game;
-    if (this.menuOpen) { this.openMenu(false); return; }
+    if (!$('#saves').hidden) { this.closeSaves(); return; }
+    if (!$('#esc').hidden) { this.openMenu(false); return; }
     if (!$('#help').hidden) { this.closeHelp(); return; }
     if (!$('#won').hidden) { $('#won').hidden = true; return; }
     if (!$('#intro').hidden) return;

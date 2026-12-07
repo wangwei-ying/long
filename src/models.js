@@ -16,11 +16,10 @@ let manifest = null;
 const T = {};          // 模型名 → 模板（gltf 场景）
 const MAT = {};        // 模型名 → 它那一份材质（全城同款共用，后台换高清贴图时直接改它）
 export const assetStats = { count: 0, bytes: 0, ms: 0 };
-// 下载地址：单页版用内嵌的 data URL；网页版先从本站取，取不到再走 jsDelivr 的 GitHub 镜像（国内访问 github.io 不稳时）
-const MIRRORS = ['cdn', 'fastly', 'gcore'].map(h => `https://${h}.jsdelivr.net/gh/wangwei-ying/long@main/`);
+// 下载地址：单页版用内嵌的 data URL；网页版直接从同批次相对路径 assets/ 读取
 const sources = rel => {
   const inline = typeof window !== 'undefined' && window.__ASSETS?.[rel];
-  return inline ? [inline] : [`assets/${rel}`, ...MIRRORS.map(m => `${m}assets/${rel}`)];
+  return inline ? [inline] : [`assets/${rel}`];
 };
 // 单页版内嵌的资源直接解码，不用 fetch（预览页的内容安全策略不许页面发请求）
 async function inlineBytes(rel) {
@@ -68,7 +67,7 @@ async function fetchAsset(rel, as = 'arrayBuffer') {
   for (const url of sources(rel)) for (let k = 0; k < 2; k++) {
     const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 40000);
     try {
-      const res = await fetch(url, { signal: ctl.signal });
+      const res = await fetch(url, { signal: ctl.signal, cache: 'force-cache' });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return await res[as]();
     } catch (e) { last = e; await new Promise(r => setTimeout(r, 400 * (k + 1))); }
@@ -85,7 +84,7 @@ export async function loadAssets(onProgress = () => {}) {
   if (!window.__ASSETS) loader.setMeshoptDecoder((await import('../vendor/addons/meshopt_decoder.module.js')).MeshoptDecoder);
   const names = Object.keys(manifest.assets);
   let done = 0, next = 0;
-  // 同时最多下 6 个，免得网络不好时一下子全挤爆
+  // 并发 12 路下载模型（HTTP/2 多路复用 + force-cache 命中本地磁盘缓存零往返）
   const worker = async () => {
     while (next < names.length) {
       const n = names[next++];
@@ -96,7 +95,7 @@ export async function loadAssets(onProgress = () => {}) {
       onProgress(++done / names.length, n);
     }
   };
-  await Promise.all(Array.from({ length: 6 }, worker));
+  await Promise.all(Array.from({ length: 12 }, worker));
   assetStats.count = names.length;
   assetStats.ms = Math.round(performance.now() - t0);
 }

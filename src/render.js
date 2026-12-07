@@ -58,7 +58,6 @@ export class Renderer {
     this.dayCycle = true;
     this.ink = true;
     this.style = 'anno';   // 'anno' 精绘（纪元式写实）· 'oil' 油画 · 'ink' 国画 · 'plain' 写实
-    try { const st = localStorage.getItem('jiangshan-style'); if (['anno', 'oil', 'ink', 'plain'].includes(st)) this.style = st; } catch {}
     this.shadowExt = 0;
 
     this.buildTiles();

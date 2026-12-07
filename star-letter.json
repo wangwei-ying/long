@@ -1,0 +1,38 @@
+{
+  "title": "江山筑城",
+  "summary": "原创古代中国 3D 城市营造游戏，在山水河畔规划街巷农田、百业作坊与千秋名胜。",
+  "tags": [
+    "模拟经营",
+    "古风",
+    "城建",
+    "3D"
+  ],
+  "gameCategory": [
+    10004
+  ],
+  "cover": "./cover.jpg",
+  "gameFile": ".",
+  "screen": 1,
+  "priceType": 0,
+  "capabilityDeclaration": {
+    "schemaVersion": 1,
+    "capabilities": {
+      "storage": {
+        "enabled": true
+      }
+    }
+  },
+  "uploadIgnore": [
+    ".gitignore",
+    "cover.jpg",
+    "tools",
+    "dist",
+    "README.md",
+    "package.json",
+    "package-lock.json",
+    "star-letter.json",
+    "star-letter.mock.*",
+    "star-letter.assets.json"
+  ],
+  "gameId": 1017053
+}

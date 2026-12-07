@@ -11,12 +11,11 @@ import { fengshuiPreview } from './fsview.js';
 import { Tutorial, Advisor } from './tutorial.js';
 import { Minimap } from './minimap.js';
 import { loadAssets, assetStats, upgradeTextures, hdStats } from './models.js';
-import { BUILDINGS, TOOL_ORDER, N, START_MONEY } from './config.js';
-
-const SAVE_KEY = 'jiangshan-save-v2';
+import { BUILDINGS, TOOL_ORDER, N, START_MONEY, STAGES } from './config.js';
+import { platform } from './sdk.js';
 
 class Game {
-  constructor() {
+  constructor({ saveRes, prefs } = {}) {
     this.canvas = document.getElementById('gl');
     this.world = new World();
     this.sim = new Sim(this.world);
@@ -28,18 +27,77 @@ class Game {
     this.drag = null;
     this.hover = null;
     this.pointers = new Map();
+    this.playedMs = 0;
+    this.saveDirty = false;
+    this.deferredSaveTimer = null;
+
     this.ui = new UI(this);
     this.tutorial = new Tutorial(this);
     this.advisor = new Advisor(this);
     this.minimap = new Minimap(this, document.getElementById('mm'));
     this.initialTrees = Array.from(this.world.tree).join('');
-    const saved = this.readSave();
-    if (saved) {
-      this.applyState(saved);
+
+    this.applyPrefs(prefs);
+
+    if (saveRes?.status === 'ok' && saveRes.data) {
+      this.playedMs = saveRes.playedMs || 0;
+      this.applyState(saveRes.data);
       document.getElementById('intro-start').textContent = '继 续 营 城';
       document.getElementById('intro-new').hidden = false;
-    } else this.seedStarter();
-    this.sim.on('month', () => this.save(true));
+    } else {
+      this.seedStarter();
+      if (saveRes?.status === 'unavailable' && platform.connected) {
+        this.ui.toast(saveRes.message || '云存档暂时不可用，当前进度暂存内存', 'warn');
+      }
+    }
+
+    // 月度/关键节点触发：仅在 rAF 外异步触发云存档，且自动存档受 ≥30s 最小间隔节流
+    this.sim.on('month', () => {
+      this.saveDirty = true;
+      if (platform.canAutoSave()) this.scheduleDeferredSave();
+    });
+    this.sim.on('stage', st => {
+      this.saveDirty = true;
+      platform.log('info', 'game:stage-complete', {
+        stage: this.sim.stage,
+        title: st.title,
+        pop: this.sim.population,
+        money: Math.round(this.sim.money),
+      });
+      if (!platform.cloudReadFailed) this.scheduleDeferredSave();
+    });
+    this.sim.on('victory', sum => {
+      this.saveDirty = true;
+      platform.log('info', 'game:victory', {
+        years: Number(sum.years.toFixed(1)),
+        pop: sum.population,
+        money: sum.money,
+      });
+      if (!platform.cloudReadFailed) this.scheduleDeferredSave();
+    });
+    this.sim.on('defeat', sum => {
+      this.saveDirty = true;
+      platform.log('warn', 'game:defeat', {
+        years: Number(sum.years.toFixed(1)),
+        pop: sum.population,
+        money: sum.money,
+      });
+      if (!platform.cloudReadFailed) this.scheduleDeferredSave();
+    });
+
+    // 切后台 / 页面卸载兜底同步脏存档与设置
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') this.flushOnBackground();
+    });
+    window.addEventListener('pagehide', () => this.flushOnBackground());
+
+    // 宿主账号切换：放弃旧账号待写入并重新加载新账号云存档与设置
+    platform.onAccountChanged = () => {
+      this.cancelDeferredSave();
+      this.saveDirty = false;
+      void this.reloadForAccount();
+    };
+
     this.bindInput();
     this.setTool('select');
     window.addEventListener('resize', () => this.resize());
@@ -51,37 +109,139 @@ class Game {
 
   seedStarter() { seedStarter(this.sim); }
 
-  // ---------- 存档（存在本浏览器） ----------
-  readSave() {
-    try { const raw = localStorage.getItem(SAVE_KEY); return raw ? JSON.parse(raw) : null; } catch { return null; }
+  applyPrefs(prefs) {
+    if (!prefs) return;
+    if (['anno', 'oil', 'ink', 'plain'].includes(prefs.style)) this.renderer.style = prefs.style;
+    if (['auto', 'high', 'mid', 'low'].includes(prefs.quality)) this.renderer.setQuality(prefs.quality);
+    this.advisor.applyPrefs(prefs);
+    this.ui.syncToggles();
   }
+
+  updatePref(patch) {
+    platform.updatePrefs(patch);
+  }
+
+  async reloadForAccount() {
+    const [saveRes, prefs] = await Promise.all([platform.loadSave(), platform.loadPrefs()]);
+    this.applyPrefs(prefs);
+    if (saveRes.status === 'ok' && saveRes.data) {
+      this.stopAutoplay?.(true);
+      this.tutorial?.stop?.();
+      this.playedMs = saveRes.playedMs || 0;
+      this.applyState(saveRes.data);
+      this.ui.toast('已切换到当前账号的云存档', 'info');
+    } else if (saveRes.status === 'unavailable') {
+      this.ui.toast(saveRes.message || '云存档读取暂不可用', 'warn');
+    }
+    this.ui.syncMenu();
+  }
+
+  // ---------- 云存档（sdk.storage，直写云端） ----------
   saveMeta() {
-    try { return JSON.parse(localStorage.getItem(SAVE_KEY + '-meta')) || (localStorage.getItem(SAVE_KEY) ? { date: '旧存档', when: '' } : null); } catch { return null; }
+    return platform.getSaveMeta();
   }
-  save(silent) {
-    try {
-      localStorage.setItem(SAVE_KEY, JSON.stringify(this.sim.serialize()));
-      const now = new Date(), p = n => String(n).padStart(2, '0');
-      localStorage.setItem(SAVE_KEY + '-meta', JSON.stringify({ date: this.sim.dateText(), when: `${now.getMonth() + 1}月${now.getDate()}日 ${p(now.getHours())}:${p(now.getMinutes())}` }));
-      if (!silent) this.ui.toast('已存档：' + this.sim.dateText(), 'good');
-    } catch {
-      if (!silent) this.ui.toast('这个浏览器不允许存档', 'warn');
+
+  cancelDeferredSave() {
+    if (this.deferredSaveTimer !== null) {
+      clearTimeout(this.deferredSaveTimer);
+      this.deferredSaveTimer = null;
     }
   }
+
+  scheduleDeferredSave() {
+    if (this.deferredSaveTimer !== null) return;
+    this.deferredSaveTimer = setTimeout(() => {
+      this.deferredSaveTimer = null;
+      void this.save(true);
+    }, 0);
+  }
+
+  flushOnBackground() {
+    if (this.saveDirty && platform.connected && !platform.cloudReadFailed) {
+      void this.save(true);
+    }
+    void platform.flushPrefs();
+  }
+
+  async save(silent = false, key = undefined) {
+    const res = await platform.saveGame({
+      simData: this.sim.serialize(),
+      dateText: this.sim.dateText(),
+      stageTitle: this.sim.stageInfo.title,
+      stageIndex: this.sim.stage,
+      stageTotal: STAGES.length,
+      population: this.sim.population,
+      money: this.sim.money,
+      playedMs: this.playedMs,
+      silent,
+    }, key);
+    if (res.ok) {
+      if (!key || key === 'save:main') this.saveDirty = false;
+      if (!silent) this.ui.toast('已同步云存档：' + this.sim.dateText(), 'good');
+    } else if (!silent) {
+      this.ui.toast(res.message || '云存档保存失败，进度已保留在内存', 'warn');
+    }
+    return res;
+  }
+
+  async listCloudSaves() {
+    return platform.listSaves();
+  }
+
+  async deleteCloudSlot(key) {
+    const res = await platform.deleteSave(key);
+    if (!res.ok) {
+      this.ui.toast(res.message || '删除云存档失败', 'warn');
+    } else {
+      this.ui.toast('已删除云存档', 'good');
+    }
+    return res;
+  }
+
+  async loadFromCloud(key = undefined) {
+    const res = await platform.loadSave(key);
+    if (res.status === 'empty') {
+      this.ui.toast('该槽位还没有云存档', 'warn');
+      return false;
+    }
+    if (res.status !== 'ok' || !res.data) {
+      if (res.status !== 'stale') {
+        this.ui.toast(res.message || '云存档读取失败，请稍后重试', 'warn');
+      }
+      return false;
+    }
+    this.stopAutoplay?.(true);
+    this.tutorial?.stop?.();
+    this.playedMs = res.playedMs || 0;
+    this.saveDirty = false;
+    this.applyState(res.data);
+    this.setTool('select');
+    this.ui.toast('已读取云存档：' + this.sim.dateText(), 'good');
+    return true;
+  }
+
   applyState(d) {
     this.sim.restore(d);
     this.renderer.rebuildAll();
     this.ui.showInfo(null);
     this.ui.renderGoals();
   }
-  newCity() {
-    try { localStorage.removeItem(SAVE_KEY); localStorage.removeItem(SAVE_KEY + '-meta'); } catch {}
+
+  async newCity() {
+    this.cancelDeferredSave();
+    const delRes = await platform.deleteSave();
+    if (!delRes.ok) {
+      this.ui.toast(delRes.message || '清除旧云存档失败，已先在本地重开新城', 'warn');
+    }
+    this.playedMs = 0;
+    this.saveDirty = false;
     this.sim.restore({ roads: [], trees: this.initialTrees, buildings: [], nextId: 1, money: START_MONEY, t: 2, stage: 0, goalsDone: [] });
     this.renderer.rebuildAll();
     this.seedStarter();
     this.ui.showInfo(null);
     this.ui.renderGoals();
     document.getElementById('intro-start').textContent = '开 始 营 城';
+    document.getElementById('intro-new').hidden = true;
   }
 
   setTool(id) {
@@ -106,9 +266,9 @@ class Game {
   }
   refreshFlow() { this.renderer.flow.build(flowLinks(this.sim)); }
 
-  startTutorial() {
+  async startTutorial() {
     this.stopAutoplay?.call(this, true);
-    this.newCity();
+    await this.newCity();
     this.setSpeed(1);
     this.tutorial.start();
   }
@@ -252,7 +412,10 @@ class Game {
     if (!this.drag) return;
     const tiles = this.toolTiles(this.drag.start, this.drag.end);
     this.drag = null;
-    if (tiles.length) this.sim.apply(this.tool, tiles);
+    if (tiles.length) {
+      this.sim.apply(this.tool, tiles);
+      this.saveDirty = true;
+    }
     this.refreshPreview(true);
   }
 
@@ -354,6 +517,7 @@ class Game {
     this.renderer.measure(raw);
     const dt = Math.min(0.05, raw);
     this.last = now;
+    if (this.sim.speed > 0) this.playedMs += dt * 1000;
     this.sim.update(dt);
     this.rig.update(dt);
     this.renderer.render(dt, this.rig);
@@ -370,25 +534,50 @@ class Game {
   }
 }
 
-// 先加载全部烘焙好的模型（显示进度），再开局
+// 先初始化平台 SDK 并加载烘焙模型，黑屏进度条加载完成后淡出开局
 {
-  const msg = document.getElementById('load-msg');
+  const splash = document.getElementById('splash');
+  const bar = document.getElementById('sp-bar');
+  const pct = document.getElementById('sp-pct');
+  const setProgress = ratio => {
+    const p = Math.max(0, Math.min(100, Math.round(ratio * 100)));
+    if (bar) bar.style.width = `${p}%`;
+    if (pct) pct.textContent = `${p}%`;
+  };
   try {
-    await loadAssets(f => { if (msg) msg.textContent = `正在加载模型 ${Math.round(f * 100)}%（${(assetStats.bytes / 1048576).toFixed(1)} MB）`; });
-    if (msg) msg.textContent = '';
-    window.game = new Game();
-    // 先用低清开局，高清贴图后台慢慢补（开场卡片上显示进度，进了游戏就不打扰）
+    const [sdkRes] = await Promise.all([
+      platform.init(),
+      loadAssets(f => setProgress(f * 0.92)),
+    ]);
+    platform.log('info', 'assets:loaded', {
+      count: assetStats.count,
+      bytes: assetStats.bytes,
+      ms: assetStats.ms,
+      sdkConnected: sdkRes.connected,
+    });
+    const [saveRes, prefs] = await Promise.all([platform.loadSave(), platform.loadPrefs()]);
+    setProgress(1);
+    window.game = new Game({ saveRes, prefs });
+    if (splash) {
+      splash.classList.add('done');
+      setTimeout(() => { splash.hidden = true; }, 380);
+    }
+    // 高清贴图在后台静默替换，不打扰界面
     window.hdStats = hdStats;
-    upgradeTextures(f => { if (msg) msg.textContent = f < 1 ? `高清贴图后台加载中 ${Math.round(f * 100)}%（${(hdStats.bytes / 1048576).toFixed(1)} MB）` : ''; })
-      .catch(e => console.warn('高清贴图没加载成', e));
+    upgradeTextures().catch(e => {
+      console.warn('高清贴图没加载成', e);
+      platform.log('warn', 'assets:hd-failed', { msg: String(e?.message || e).slice(0, 120) });
+    });
   } catch (e) {
     console.error(e);
-    if (msg) {
-      msg.innerHTML = '';
-      msg.append(`模型加载失败：${e.message}`);
-      const btn = document.createElement('button'); btn.className = 'mini'; btn.textContent = '重试'; btn.style.marginLeft = '8px';
+    platform.log('error', 'assets:load-failed', { msg: String(e?.message || e).slice(0, 200) });
+    if (pct) pct.textContent = '加载失败';
+    if (splash) {
+      const btn = document.createElement('button');
+      btn.className = 'sp-retry';
+      btn.textContent = '重试';
       btn.onclick = () => location.reload();
-      msg.append(btn);
+      splash.append(btn);
     }
   }
 }

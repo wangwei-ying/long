@@ -72,8 +72,11 @@ const body = html.match(/<body>([\s\S]*?)<\/body>/)[1]
   .trim();
 
 mkdirSync(outDir, { recursive: true });
-writeFileSync(join(outDir, 'index.html'), `${head}\n${body}\n`);
+const outHtml = MULTI
+  ? `<!doctype html>\n<html lang="zh-CN">\n<head>\n${head}\n</head>\n<body>\n${body}\n</body>\n</html>\n`
+  : `${head}\n${body}\n`;
+writeFileSync(join(outDir, 'index.html'), outHtml);
 const rel = MULTI ? 'dist/web/index.html' : 'dist/index.html';
-let total = Buffer.byteLength(head + body);
+let total = Buffer.byteLength(outHtml);
 if (MULTI) for (const d of ['models', 'models_hd']) if (existsSync(join(outDir, 'assets', d))) for (const f of readdirSync(join(outDir, 'assets', d))) total += statSync(join(outDir, 'assets', d, f)).size;
 console.log(`${rel}  ${(Buffer.byteLength(head + body) / 1024).toFixed(1)} KB${MULTI ? `，连同资源共 ${(total / 1048576).toFixed(1)} MB` : ''}`);
